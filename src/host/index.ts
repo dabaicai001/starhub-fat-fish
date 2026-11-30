@@ -10,9 +10,12 @@
 
 import type { Context, Volatile } from '@deepseek-ai/cordis'
 import schema from '@deepseek-ai/schemastery'
+import { credentialRef } from '@deepseek-ai/dsh-credentials'
+import type { CredentialProvider } from '@deepseek-ai/dsh-credentials'
 import type {} from '@deepseek-ai/dsh-settings'
 import { NAMESPACE, RPC_CHANNEL, RPC_PATH } from '../shared/protocol.ts'
 import type { BalancesSnapshot, RpcResult, SourcesSnapshot } from '../shared/protocol.ts'
+import { createDeepseekSource } from './deepseek.ts'
 import { createOpencodeGoSource } from './opencode-go.ts'
 import { BalanceRegistry } from './registry.ts'
 import type { BalanceSource } from './registry.ts'
@@ -49,6 +52,10 @@ export interface ConfigValues {
   apiKey: Volatile<string>
   /** OpenCode origin, kept configurable for proxies and self-hosted gateways. */
   baseUrl: Volatile<string>
+  /** DeepSeek API key used for the wallet endpoint; empty falls back to `DEEPSEEK_API_KEY`. */
+  deepseekApiKey: Volatile<string>
+  /** DeepSeek origin, kept configurable for proxies and self-hosted gateways. */
+  deepseekBaseUrl: Volatile<string>
   /** How long a live reading may be reused before the panel refetches. */
   cacheSeconds: Volatile<number>
 }
@@ -57,6 +64,8 @@ export interface ConfigValues {
 export const Config = schema.object({
   apiKey: schema.string().default('').volatile(),
   baseUrl: schema.string().default('https://opencode.ai').volatile(),
+  deepseekApiKey: schema.string().default('').volatile(),
+  deepseekBaseUrl: schema.string().default('https://api.deepseek.com').volatile(),
   cacheSeconds: schema.number().default(120).volatile(),
 })
 
@@ -98,20 +107,69 @@ export function apply(ctx: Context, config: ConfigValues): void {
     return Number.isFinite(seconds) ? Math.max(0, Math.round(seconds * 1000)) : 0
   }
 
+  // Keys already configured for DSH's own model providers are reused, so the
+  // user usually does not have to paste anything twice.
+  const credentials = ctx.get('credentials') as CredentialProvider | undefined
+  let sharedKeys: { deepseek: string; opencode: string } = { deepseek: '', opencode: '' }
+
+  const readShared = async (name: string): Promise<string> => {
+    if (credentials !== undefined) {
+      try {
+        const hit = await credentials.resolve(credentialRef(name))
+        const value = typeof hit?.value === 'string' ? hit.value.trim() : ''
+        if (value !== '') return value
+      } catch {
+        /* an unavailable store falls back to the process environment */
+      }
+    }
+    return (process.env[name] ?? '').trim()
+  }
+
+  const refreshSharedKeys = async (): Promise<void> => {
+    const [deepseek, opencode] = await Promise.all([readShared('DEEPSEEK_API_KEY'), readShared('OPENCODE_API_KEY')])
+    sharedKeys = { deepseek, opencode }
+  }
+
+  ctx.effect(() => {
+    void refreshSharedKeys()
+    return ctx.on('credentials/reference-updated', () => { void refreshSharedKeys() })
+  }, 'fat-fish: shared credentials')
+
+  const opencodeKey = (): string => String(config.apiKey.get()).trim() || sharedKeys.opencode
+  const deepseekKey = (): string => String(config.deepseekApiKey.get()).trim() || sharedKeys.deepseek
+
   const disposeGo = registry.register(createOpencodeGoSource({
-    apiKey: () => String(config.apiKey.get()),
+    apiKey: opencodeKey,
     baseUrl: () => String(config.baseUrl.get()),
+  }))
+
+  const disposeDeepseek = registry.register(createDeepseekSource({
+    apiKey: deepseekKey,
+    baseUrl: () => String(config.deepseekBaseUrl.get()),
   }))
 
   active = registry
   ctx.effect(() => () => {
     disposeGo()
+    disposeDeepseek()
     registry.invalidate()
     if (active === registry) active = undefined
   }, 'fat-fish: provider sources')
 
   // The plugin ships its own Settings page instead of an auto-generated form.
   ctx.effect(() => ctx.settings.configure({ auto: false }, ctx.fiber), 'fat-fish: settings page')
+
+  const keySourceOf = (sourceId: string): 'config' | 'dsh' | 'none' => {
+    if (sourceId === 'opencode-go') {
+      if (String(config.apiKey.get()).trim() !== '') return 'config'
+      return sharedKeys.opencode !== '' ? 'dsh' : 'none'
+    }
+    if (sourceId === 'deepseek') {
+      if (String(config.deepseekApiKey.get()).trim() !== '') return 'config'
+      return sharedKeys.deepseek !== '' ? 'dsh' : 'none'
+    }
+    return 'none'
+  }
 
   const sources = (): SourcesSnapshot => ({
     cacheSeconds: Number(config.cacheSeconds.get()) || 0,
@@ -120,6 +178,7 @@ export function apply(ctx: Context, config: ConfigValues): void {
       providerName: source.providerName,
       providers: [...source.providers],
       ready: source.ready(),
+      keySource: keySourceOf(source.id),
     })),
   })
 

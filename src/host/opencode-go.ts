@@ -50,7 +50,7 @@ export function parseUsage(payload: unknown): ParsedUsage {
     const usedPercent = Math.min(100, Math.max(0, Math.round(percent)))
     const status = record.status === 'ok' ? 'ok' : 'limited'
     const resetsAt = typeof record.resetsAt === 'string' && record.resetsAt !== '' ? record.resetsAt : undefined
-    meters.push({ id: window, usedPercent, status, ...resetsAt === undefined ? {} : { resetsAt } })
+    meters.push({ kind: 'percent', id: window, usedPercent, status, ...resetsAt === undefined ? {} : { resetsAt } })
   }
   if (meters.length === 0) return { ok: false, code: 'invalid-response', message: 'The usage response carries no quota window.' }
   return { ok: true, meters }

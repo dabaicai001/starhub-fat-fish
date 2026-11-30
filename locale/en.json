@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Fat Fish",
-    "description": "A chubby fish in the sidebar that reads your OpenCode Go quota (five-hour, weekly, and monthly windows), switching to the matching companion when another model provider becomes active.",
+    "description": "A whale-girl widget at the sidebar foot: shows OpenCode Go quota windows or the DeepSeek wallet for the active model, expands in place, and reuses keys already configured in DSH.",
     "detail": "docs/DETAIL.md"
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@starhub/dsh-fat-fish",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "A chubby anime fish in the DSH sidebar that shows your OpenCode Go quota, with one character per model provider",
   "type": "module",
   "repository": "github:dabaicai001/starhub-fat-fish",
@@ -20,7 +20,7 @@
     ".": "./dist/host.js",
     "./client": "./dist/client.js",
     "./locale/*.json": "./locale/*.json",
-    "./icon": "./icon.svg",
+    "./icon": "./icon.png",
     "./package.json": "./package.json"
   },
   "dsh": {
@@ -45,7 +45,8 @@
     "cordis.patch.yml",
     "locale/*.json",
     "docs",
-    "icon.svg"
+    "icon.png",
+    "ASSETS-LICENSE.md"
   ],
   "scripts": {
     "build": "tsc --noEmit && node scripts/build.mjs",
@@ -64,6 +65,7 @@
     "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.3",
     "@deepseek-ai/dsh-client-ui-session": "0.2.2-rc.3",
     "@deepseek-ai/dsh-client-ui-settings": "0.2.2-rc.3",
+    "@deepseek-ai/dsh-credentials": "0.2.2-rc.3",
     "@deepseek-ai/dsh-client-ui-sidebar": "0.2.2-rc.3",
     "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.3",
     "@deepseek-ai/dsh-settings": "0.2.2-rc.3",

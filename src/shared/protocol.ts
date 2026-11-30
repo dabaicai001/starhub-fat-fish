@@ -21,17 +21,36 @@ export const RPC_CHANNEL = '/api'
 export const SOURCES_ENDPOINT = 'starhub-fat-fish/sources'
 export const BALANCES_ENDPOINT = 'starhub-fat-fish/balances'
 
-/** One quota window reported by a provider. */
-export interface BalanceMeter {
-  /** Provider-owned window id, such as `rolling`, `weekly`, or `monthly`. */
+/** One quota window or wallet reported by a provider. */
+export interface BalanceMeterBase {
+  /** Provider-owned id, such as `rolling` or `CNY`. */
   id: string
-  /** Share of the window already consumed, `0`–`100`. */
-  usedPercent: number
   /** `ok` while the window still has allowance, `limited` once it is used up. */
   status: 'ok' | 'limited'
   /** ISO 8601 instant at which the window resets, when the provider reports one. */
   resetsAt?: string
 }
+
+/** A percentage window, like OpenCode Go's rolling, weekly, and monthly limits. */
+export interface PercentMeter extends BalanceMeterBase {
+  kind: 'percent'
+  /** Share of the window already consumed, `0`–`100`. */
+  usedPercent: number
+}
+
+/** A money balance, like DeepSeek's prepaid wallet. */
+export interface AmountMeter extends BalanceMeterBase {
+  kind: 'amount'
+  /** Money left in `currency`. */
+  remaining: number
+  /** ISO 4217 code, such as `CNY` or `USD`. */
+  currency: string
+  /** Optional budget the balance is measured against, when a provider publishes one. */
+  total?: number
+}
+
+/** One reading a provider reports. */
+export type BalanceMeter = PercentMeter | AmountMeter
 
 /** A successful reading for one provider source. */
 export interface ProviderBalance {
@@ -87,6 +106,8 @@ export interface SourceSummary {
   providers: string[]
   /** Whether the source reports that it has everything it needs to answer. */
   ready: boolean
+  /** Where the key came from: this plugin's settings, the DSH credential store, or nowhere. */
+  keySource?: 'config' | 'dsh' | 'none'
 }
 
 /** Static view of what the plugin can currently show. */

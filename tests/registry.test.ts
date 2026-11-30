@@ -21,7 +21,7 @@ function source(id: string, outcome: SourceOutcome, providers = [id]): BalanceSo
 
 const success: SourceOutcome = {
   ok: true,
-  balance: { sourceId: 'a', providerName: 'a', meters: [{ id: 'monthly', usedPercent: 10, status: 'ok' }], fetchedAt: 1 },
+  balance: { sourceId: 'a', providerName: 'a', meters: [{ kind: 'percent', id: 'monthly', usedPercent: 10, status: 'ok' }], fetchedAt: 1 },
 }
 
 function options(cacheMs: number, force = false): SnapshotOptions {

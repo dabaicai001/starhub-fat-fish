@@ -1,51 +1,55 @@
 # 大肥鱼
 
-一条住在侧边栏里的大肥鱼，替你看 **OpenCode Go** 套餐还剩多少额度。
+侧边栏底部的一条大肥鱼，常驻显示**当前模型厂家**的余额：OpenCode Go 的三档百分比，或 DeepSeek 的钱包金额。
+点一下在挂件内部展开细节，不跳转页面。
 
-## 它显示什么
+## 显示什么
 
-面板按 OpenCode 官方的用量端点（`GET /inference/go/v1/usage`）画出三个环：
+| 当前模型 | 数据 | 形态 |
+|---|---|---|
+| `opencode-go` / `opencode` | `GET /inference/go/v1/usage` | 5 小时、本周、本月三档百分比；环内与摘要都是「剩余」，展开行里另写已用与重置倒计时 |
+| `deepseek` / `deepseek-account` | `GET /user/balance` | 按币种的钱包金额（`balance_infos[]`），附「赠送 / 充值」备注 |
+| 其它厂家 | — | 水母伙伴 + 「当前模型没有可查的余额」 |
 
-| 环 | 含义 |
-|---|---|
-| 5 小时 | Go 的滚动 5 小时窗口（月额度的 20%） |
-| 本周 | 每周额度（月额度的 50%），每周一 00:00 UTC 重置 |
-| 本月 | 当月额度，随计费周期重置 |
+摘要颜色随余量变化：充足为厂家主色，低于 15% 转橙，用尽转红；侧边栏收起时退成头像 + 状态圆点。
 
-每个环中间的数字是**剩余**百分比（`100 - 官方 percent`），下面跟着重置倒计时；颜色随剩余量从青绿转
-橙再转红。额度用完时环与徽章变成告警色。
+## Key 从哪来
 
-## 跟着模型换伙伴
+优先级从高到低：
 
-面板读取当前会话的模型选择（`modelSelection` 投影的 `next`，回退到最近一次实际使用的模型）：
+1. 插件设置里填的 Key；
+2. DSH 凭据库里的 `DEEPSEEK_API_KEY` / `OPENCODE_API_KEY`（`ctx.credentials.resolve`）；
+3. 进程环境变量。
 
-- 当前模型属于 OpenCode Go：大肥鱼醒着，显示三档额度。
-- 当前是别的厂家：大肥鱼打瞌睡，并提示可以切回 Go，或点「仍要查看 Go 额度」。
-- 还没有模型选择：显示「还没有选择模型」。
+所以在 DSH 里已经配好 DeepSeek 模型的情况下，挂件开箱就会显示 DeepSeek 余额；
+OpenCode Go 需要一把个人 Key，可在展开的挂件里或设置页填入。
 
 ## 配置
 
 **设置 → 大肥鱼**：
 
-- **OpenCode API Key**：在 `opencode.ai/console` 复制的个人 Key。Go、Go Plus、Go Teams 成员都能用。
-- **API 地址**：默认 `https://opencode.ai`，走代理或自建网关时再改。
+- **OpenCode API Key**：`opencode.ai/console` 的个人 Key（Go / Go Plus / Go Teams 成员都可用）。
+- **OpenCode API 地址**：默认 `https://opencode.ai`。
+- **DeepSeek API Key**：留空则复用 DSH 凭据或环境变量。
+- **DeepSeek API 地址**：默认 `https://api.deepseek.com`。
 - **缓存秒数**：两次真实请求之间的最小间隔，默认 120 秒。
 
-Key 只保存在本机 profile 的插件配置里。浏览器半通过 Host 的 `connection` RPC 通道取值，读不到 Key 本身。
+Key 只存在本机 profile 的插件配置 / DSH 凭据库里；浏览器通过 `/api/starhub-fat-fish/*` 只拿到余额数字。
 
-## 扩展：给别的厂家加伙伴
+## 扩展
 
-插件内置两层注册点，别的插件可以加自己的角色与余额来源：
+- 浏览器面 `ctx.fatFishPets.register({ id, providers, avatar | render, accent })`：为别的厂家提供头像与配色。
+- 宿主面 `registerBalanceSource({ id, providers, ready, fetch })`：提供读数，`meters` 支持百分比（`kind: 'percent'`）与金额（`kind: 'amount'`）两种。
 
-1. **浏览器面** `ctx.fatFishPets.register({ id, name, providers, accent, accentSoft, render })`：
-   当前模型命中 `providers` 时，面板换成你的角色与配色。
-2. **宿主面** `registerBalanceSource({ id, providerName, providers, ready, fetch })`：
-   同 `id` 的读数会交给同 `id` 的角色渲染。
-
-没有角色认领的厂家会落到中性的水母伙伴，面板照样能显示额度。
+同 `id` 自动配对；没有角色的厂家落到水母伙伴。
 
 ## 限制
 
-- 只实现 OpenCode Go；其他厂家需要按上面的扩展点接入。
-- 读数来自官方端点，OpenCode 调整限额时面板会跟着变，但不会替你解释原因。
+- 只内置 OpenCode Go 与 DeepSeek 两家；其余厂家需按上面的扩展点接入。
+- DeepSeek 余额是金额，没有百分比进度；只有 OpenCode Go 提供三档窗口。
 - 不写入会话记录，也不产生模型可见内容。
+
+## 素材授权
+
+角色图片（大肥鱼 / 鲸鱼娘）来自社区二创，按 CC BY-NC-SA 4.0 使用；出处与署名见仓库根目录的
+[ASSETS-LICENSE.md](../ASSETS-LICENSE.md)。代码为 MIT。

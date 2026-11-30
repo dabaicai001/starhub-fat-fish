@@ -1,31 +1,33 @@
 /**
- * Character registry.
+ * Character registry: which avatar represents the active model provider.
  *
- * The panel asks the registry which companion renders for the active model
- * provider. Built-ins cover OpenCode Go and a neutral fallback; other client
- * plugins add their own through `ctx.fatFishPets.register(...)`.
+ * The default companion is the community whale girl (大肥鱼 / DeepSeek娘), used
+ * for DeepSeek and OpenCode Go. Other plugins can register their own.
  *
  * @module @starhub/dsh-fat-fish/client/pets
  */
 
 import type { ReactNode } from 'react'
-import { FatFish, Jellyfish } from './character.tsx'
+import { Jellyfish } from './character.tsx'
 import type { PetMood } from './character.tsx'
+import avatarUrl from './assets/whale-girl-avatar.webp'
 
 /** One provider family's companion. */
 export interface PetCharacter {
-  /** Stable id shared with the Host balance source. */
+  /** Stable id; also the default balance source this companion pairs with. */
   id: string
   /** Display name, used in accessible labels. */
   name: string
   /** Model provider ids this character claims, such as `opencode-go`. */
   providers: readonly string[]
-  /** Accent color of the panel glow and meter rings. */
+  /** Accent color of the meter bars and the summary badge. */
   accent: string
-  /** Second accent, used for gradients. */
+  /** Softer accent used for glows. */
   accentSoft: string
-  /** Renders the artwork for one mood. */
-  render: (props: { mood: PetMood; size: number }) => ReactNode
+  /** Raster avatar (data URL after bundling); preferred over `render`. */
+  avatar?: string
+  /** SVG fallback when no raster artwork exists. */
+  render?: (props: { mood: PetMood; size: number }) => ReactNode
 }
 
 /** Root-scoped registry injected as `ctx.fatFishPets`. */
@@ -71,14 +73,14 @@ export class PetRegistry {
   }
 }
 
-/** The chubby fish, claiming OpenCode Go. */
-export const FAT_FISH_PET: PetCharacter = {
-  id: 'opencode-go',
-  name: 'OpenCode Go',
-  providers: ['opencode-go', 'opencode'],
-  accent: '#2fc4d4',
-  accentSoft: '#7df3dd',
-  render: ({ mood, size }) => <FatFish mood={mood} size={size} />,
+/** The community whale girl: DeepSeek's blue whale, personified. */
+export const WHALE_GIRL_PET: PetCharacter = {
+  id: 'whale-girl',
+  name: '大肥鱼',
+  providers: ['opencode-go', 'opencode', 'deepseek', 'deepseek-account', 'deepseek-api'],
+  accent: '#3aa7e8',
+  accentSoft: '#c6e6fb',
+  avatar: avatarUrl,
 }
 
 /** Neutral companion for providers without artwork of their own. */
@@ -87,9 +89,9 @@ export const JELLYFISH_PET: PetCharacter = {
   name: 'Companion',
   providers: [],
   accent: '#a78bfa',
-  accentSoft: '#f5d0fe',
+  accentSoft: '#f0d9ff',
   render: ({ mood, size }) => <Jellyfish mood={mood} size={size} />,
 }
 
 /** Process-wide registry handed to other client plugins through `ctx.fatFishPets`. */
-export const petRegistry = new PetRegistry(JELLYFISH_PET, [FAT_FISH_PET])
+export const petRegistry = new PetRegistry(JELLYFISH_PET, [WHALE_GIRL_PET])

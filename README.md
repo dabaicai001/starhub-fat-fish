@@ -1,114 +1,98 @@
 # 大肥鱼 · Fat Fish
 
-侧边栏里的一条大肥鱼，替你看 **OpenCode Go** 套餐的额度：5 小时滚动窗口、本周、本月三档，
-换成别的模型厂家时会浮出对应的伙伴与那家的余额。
+侧边栏底部的一条大肥鱼，替你看当前模型厂家的余额：**OpenCode Go** 的三档额度、
+**DeepSeek** 的钱包金额，换模型就自动换数据源。点一下在侧边栏里展开，不跳页面。
 
-![大肥鱼面板预览](docs/preview.png)
-
-- 插件形态：独立 DSH 插件（`@starhub/dsh-fat-fish`），与 AI 用户画像插件同一套发布方式。
-- 宿主面：保存 API Key、请求官方用量端点、缓存读数。
-- 浏览器面：侧边栏入口 + 中央面板 + 设置页，文案跟随 DSH 语言。
-- 三档额度都用**百分比**呈现：环里是「剩余 N%」，卡片里再写「已用 M%」。
+![大肥鱼侧边栏挂件](docs/preview.png)
 
 ## 它做什么
 
 | 位置 | 行为 |
 |---|---|
-| 侧边栏 | 一条大肥鱼图标；点击打开「大肥鱼 · 模型余额」面板 |
-| 主面板 | 当前会话模型对应的伙伴 + 三档额度环 + 重置倒计时 + 刷新 |
-| 设置 → 大肥鱼 | 填 OpenCode API Key（Go / Go Plus / Go Teams 成员的个人 Key 均可）、API 地址、缓存秒数 |
+| 侧边栏底部 | 头像 + 当前厂家 + 余额摘要（Go 是剩余百分比，DeepSeek 是金额）+ 三档细条 |
+| 点一下 | 在挂件内部展开：每档进度、重置倒计时、刷新；未配置时直接填 Key |
+| 侧边栏收起 | 退成头像 + 状态小圆点（绿 / 橙 / 红） |
+| 设置 → 大肥鱼 | OpenCode / DeepSeek 两个 Key、API 地址、缓存秒数 |
 
-读数直接来自 OpenCode 官方用量端点：
+## 两家的数据
 
-```
-GET https://opencode.ai/inference/go/v1/usage
-Authorization: Bearer <key>
-```
+| 来源 | 端点 | 展示 |
+|---|---|---|
+| OpenCode Go | `GET /inference/go/v1/usage` | 5 小时、本周、本月三档**百分比**（环内是剩余，卡片里也写已用） |
+| DeepSeek | `GET /user/balance` | 钱包**金额**（`balance_infos[]` 按币种），附「赠送 / 充值」备注 |
 
-响应里的 `rolling`（5 小时）、`weekly`、`monthly` 三档就是面板上的三个环。`percent` 是「已用百分比」，
-面板显示的是 `100 - percent`，即剩余额度。`resetsAt` 变成重置倒计时。
+## Key 不用再粘一遍
 
-## 跟着模型换伙伴
+插件按这个顺序找 Key，前一个为空才看下一个：
 
-面板不会一直显示 Go 额度。它读取**当前会话**的模型选择（`modelSelection` 投影的 `next`，回退到
-`lastUsed`）：
+1. 插件设置里填的（优先级最高，可覆盖）；
+2. DSH 自己的凭据库：`ctx.credentials.resolve('DEEPSEEK_API_KEY')`、`OPENCODE_API_KEY`；
+3. 进程环境变量。
 
-- 当前是 `opencode-go` / `opencode`：大肥鱼醒着，显示 Go 三档额度。
-- 当前是别的厂家：大肥鱼打瞌睡，提示「这只模型不在 Go 套餐里」，可以点「仍要查看 Go 额度」。
-- 没有选模型：显示「还没有选择模型」。
+也就是说，只要你在 DSH 里配好了 DeepSeek 模型，挂件会直接复用那把 Key 开始显示余额，
+设置页一个字都不用填；OpenCode Go 则需要你在 `opencode.ai/console` 拿一把个人 Key 填进去。
 
 ## 装法
 
 ```bash
-npm install          # 只装构建工具链
-npm run build        # 产出 dist/host.js 与 dist/client.js
-npm pack             # 打出 .tgz
+npm install
+npm run build     # dist/host.js + dist/client.js
+npm pack          # 出 .tgz
 ```
 
-然后在 DSH 插件页安装这个 tarball，或用 CLI：
+在 DSH 插件页安装这个 tarball，或：
 
 ```bash
-dsh plugin add ./starhub-dsh-fat-fish-0.1.0.tgz
+dsh plugin add ./starhub-dsh-fat-fish-0.2.0.tgz
 ```
 
-装好后在 **设置 → 大肥鱼** 里粘贴 API Key。Key 只写入本机 profile 的插件配置，浏览器拿不到；
-面板通过 Host 的 `connection` RPC 通道取值。
+装好后刷新页面，侧边栏底部就会出现头像。
 
-## 给别的厂家加伙伴（可扩展点）
+## 扩展：给别的厂家加伙伴
 
-这个插件一开始就是按「多厂家」设计的，两层都可以加：
-
-### 1. 浏览器面：注册角色
+两层注册点，`id` 相同的来源与角色自动配对：
 
 ```ts
-import type {} from '@starhub/dsh-fat-fish/client'
-
+// 浏览器面：换头像与配色
 ctx.fatFishPets.register({
-  id: 'acme',
-  name: 'Acme Cloud',
-  providers: ['acme'],          // 匹配模型 provider id
-  accent: '#ff8a5c',
-  accentSoft: '#ffd9c2',
-  render: ({ mood, size }) => <AcmeMascot mood={mood} size={size} />,
+  id: 'acme', name: 'Acme Cloud', providers: ['acme'],
+  accent: '#ff8a5c', accentSoft: '#ffd9c2',
+  avatar: 'data:image/png;base64,…',        // 或用 render: ({ mood, size }) => <AcmeMascot … />
 })
-```
 
-注册后，只要当前会话切到 `acme` 的模型，面板就会换成你的角色与配色。
-
-### 2. 宿主面：注册余额来源
-
-```ts
-import { registerBalanceSource } from '@starhub/dsh-fat-fish'
-
+// 宿主面：提供读数
 registerBalanceSource({
   id: 'acme',
   providerName: 'Acme Cloud',
   providers: ['acme'],
   ready: () => key !== '',
   async fetch(signal) {
-    const response = await fetch('https://api.acme.dev/quota', { signal, headers })
-    // 返回 { ok: true, balance: { sourceId: 'acme', providerName: 'Acme Cloud', meters: [...], fetchedAt: Date.now() } }
-    // 或 { ok: false, problem: { sourceId, providerName, code, message } }
+    // { ok: true, balance: { sourceId: 'acme', providerName: 'Acme Cloud', meters: […], fetchedAt } }
+    // meters 里可以是 { kind: 'percent', usedPercent } 或 { kind: 'amount', remaining, currency }
+    // 或 { ok: false, problem: { code, message } }
   },
 })
 ```
 
-角色 `id` 与来源 `id` 相同即可配对：面板从来源拿到读数，用角色画出它。
+没有角色认领的厂家会落到中性的水母伙伴，照样显示余额。
 
 ## 数据与隐私
 
-- 只发一个请求：`/inference/go/v1/usage`，带你的 Key。
-- 读数按「缓存秒数」缓存，面板每 60 秒最多刷新一次；手动刷新才会绕过缓存。
-- 不在浏览器保存 Key，不写会话记录，不产生模型可见内容。
+- 只向两个官方端点各发一个请求，带你的 Key。
+- 读数按「缓存秒数」缓存；挂件每分钟最多刷新一次，手动刷新才绕过缓存。
+- Key 留在 Host；浏览器只通过 `/api/starhub-fat-fish/*` 拿到余额数字。不写会话记录，不产生模型可见内容。
 
 ## 开发
 
 ```bash
-npm run build     # tsc --noEmit && esbuild
-npm test          # node --test
-npm run smoke -- ./starhub-dsh-fat-fish-0.1.0.tgz   # 真官方宿主冒烟
+npm run build   # tsc --noEmit + esbuild（图片内联成 data URL）
+npm test        # node --test：用量解析、钱包解析、缓存、并发
+npm run smoke -- ./starhub-dsh-fat-fish-0.2.0.tgz   # 装进一次性 profile，用官方宿主验证
+node scripts/preview.mjs --out preview.png          # 用无头浏览器截图检查挂件
 ```
 
 ## 许可
 
-MIT
+- **代码**：MIT。
+- **角色图片**（大肥鱼 / 鲸鱼娘）：CC BY-NC-SA 4.0，非商用，署名与出处见 [ASSETS-LICENSE.md](ASSETS-LICENSE.md)。
+  该形象是社区二创，并非 DeepSeek 官方看板娘。

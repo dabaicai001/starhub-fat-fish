@@ -31,7 +31,7 @@ const client = await build({
   platform: 'browser',
   target: 'es2022',
   external: ['react', 'react/jsx-runtime'],
-  loader: { '.module.css': 'local-css' },
+  loader: { '.module.css': 'local-css', '.webp': 'dataurl', '.png': 'dataurl' },
 })
 
 const body = client.outputFiles.find(file => file.path.endsWith('.js'))?.text

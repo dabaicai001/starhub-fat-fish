@@ -4,3 +4,6 @@ dist/
 .DS_Store
 .preview/
 preview*.png
+.tmp-art/
+.tmp-head.txt
+.tmp-tail.txt

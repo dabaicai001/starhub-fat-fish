@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "大肥鱼",
-    "description": "侧边栏里的一条大肥鱼，替你看 OpenCode Go 套餐的 5 小时、每周、每月三档额度；换到别的模型厂家时，会浮出对应的新伙伴。",
+    "description": "侧边栏底部的大肥鱼挂件：按当前模型显示 OpenCode Go 三档额度或 DeepSeek 钱包金额，点开在原地展开，Key 自动复用 DSH 已有配置。",
     "detail": "docs/DETAIL.md"
   }
 }

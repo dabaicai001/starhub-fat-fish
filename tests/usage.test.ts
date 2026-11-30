@@ -13,7 +13,7 @@ test('parses the three documented quota windows', () => {
   assert.equal(parsed.ok, true)
   if (!parsed.ok) return
   assert.deepEqual(parsed.meters.map(meter => meter.id), ['rolling', 'weekly', 'monthly'])
-  assert.equal(parsed.meters[0]?.usedPercent, 30)
+  assert.equal((parsed.meters[0] as { usedPercent?: number }).usedPercent, 30)
   assert.equal(parsed.meters[1]?.status, 'limited')
   assert.equal(parsed.meters[2]?.resetsAt, '2026-12-01T00:00:00.000Z')
 })
@@ -28,7 +28,7 @@ test('clamps percentages and ignores unknown windows', () => {
   })
   assert.equal(parsed.ok, true)
   if (!parsed.ok) return
-  assert.deepEqual(parsed.meters.map(meter => [meter.id, meter.usedPercent]), [['rolling', 100], ['monthly', 0]])
+  assert.deepEqual(parsed.meters.map(meter => [meter.id, (meter as { usedPercent?: number }).usedPercent]), [['rolling', 100], ['monthly', 0]])
   assert.equal(parsed.meters[0]?.resetsAt, undefined)
 })
 
