@@ -60,7 +60,7 @@ function formatDuration(ms: number, language: string): string {
   const minutes = Math.floor((total % 3600) / 60)
   const seconds = total % 60
   if (days > 0) return zh ? `${days} 天 ${hours} 小时` : `${days}d ${hours}h`
-  if (hours > 0) return zh ? `${hours} 小时 ${minutes} 分` : `${hours}h ${minutes}m`
+  if (hours > 0) return zh ? (minutes === 0 ? `${hours} 小时` : `${hours} 小时 ${minutes} 分`) : (minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`)
   if (minutes > 0) return zh ? `${minutes} 分 ${seconds} 秒` : `${minutes}m ${seconds}s`
   return zh ? `${seconds} 秒` : `${seconds}s`
 }
@@ -106,7 +106,7 @@ function MeterCard({ meter, copy, now, language }: {
   const reset = meter.resetsAt === undefined ? '' : formatDuration(Date.parse(meter.resetsAt) - now, language)
   const limited = meter.status !== 'ok'
   return <article className={style.meter} data-limited={limited}>
-    <div className={style.ring}>
+    <div className={style.ring} data-empty={remaining === 0}>
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <circle className={style.ringTrack} cx="50" cy="50" r={radius} />
         <circle className={style.ringValue} cx="50" cy="50" r={radius}
@@ -115,22 +115,27 @@ function MeterCard({ meter, copy, now, language }: {
           strokeDashoffset={`${offset}`} />
       </svg>
       <span className={style.ringLabel}>
-        <strong>{remaining}</strong>
-        <small>%</small>
+        <span className={style.ringNumber}>
+          <strong>{remaining}</strong>
+          <small>%</small>
+        </span>
         <em>{copy.remaining}</em>
       </span>
     </div>
     <div className={style.meterCopy}>
-      <h3>{label}</h3>
+      <div className={style.meterHead}>
+        <h3>{label}</h3>
+        <span className={style.status} data-limited={limited}>
+          {limited ? copy.status.limited : copy.status.ok}
+        </span>
+      </div>
       <p className={style.meterHint}>{hint}</p>
+      <p className={style.used}>{copy.used} <strong>{Math.min(100, Math.max(0, meter.usedPercent))}%</strong></p>
       <p className={style.reset}>
         {meter.resetsAt === undefined ? ''
-          : <><span>{copy.resetIn}</span> <strong>{reset || copy.resetSoon}</strong></>}
+          : <><strong>{reset || copy.resetSoon}</strong>{copy.resetAfter}</>}
       </p>
     </div>
-    <span className={style.status} data-limited={limited}>
-      {limited ? copy.status.limited : copy.status.ok}
-    </span>
   </article>
 }
 
@@ -251,9 +256,11 @@ export function FatFishPanel({ store, form, locale }: PanelProps): JSX.Element {
   const shown = claimed ? reading : showAnyway ? goReading : undefined
   const configured = store.configured()
   const mood: PetMood = configured && (claimed || showAnyway) ? moodFor(shown) : 'sleepy'
+  const accent = mood === 'panic' ? '#f2545b' : mood === 'worried' ? '#f5a524' : pet.accent
+  const accentSoft = mood === 'panic' ? '#ffd0d3' : mood === 'worried' ? '#ffe6bd' : pet.accentSoft
   const variables = {
-    '--fish-accent': pet.accent,
-    '--fish-soft': pet.accentSoft,
+    '--fish-accent': accent,
+    '--fish-soft': accentSoft,
   } as CSSProperties
 
   const providerLabel = shown?.providerName
