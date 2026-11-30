@@ -10,10 +10,35 @@ import type { FatFishConfig, LocaleFace } from '../src/client/widget.tsx'
 import type { BalanceState, FatFishStore } from '../src/client/store.ts'
 import type { ProviderBalance, SourcesSnapshot } from '../src/shared/protocol.ts'
 
+/**
+ * A class instance, not an object literal: the real locale service exposes
+ * `getSnapshot`/`subscribe` as prototype methods, so passing `locale.subscribe`
+ * bare loses `this`. The preview reproduces that shape on purpose.
+ */
+class LocaleStub implements LocaleFace {
+  private readonly active = 'zh-CN'
+
+  getSnapshot(): { active: string } {
+    return { active: this.active }
+  }
+
+  subscribe(): () => void {
+    return () => {}
+  }
+}
+
+const locale = new LocaleStub()
+
 /** Stable snapshot: useSyncExternalStore compares by identity on every read. */
 const formSnapshot = {
   status: 'ready',
-  value: { apiKey: '', baseUrl: 'https://opencode.ai', deepseekApiKey: '', deepseekBaseUrl: 'https://api.deepseek.com', cacheSeconds: 120 },
+  value: {
+    apiKey: '',
+    baseUrl: 'https://opencode.ai',
+    deepseekApiKey: '',
+    deepseekBaseUrl: 'https://api.deepseek.com',
+    cacheSeconds: 120,
+  },
   revision: 1,
   writable: true,
 }
@@ -28,14 +53,9 @@ const fakeForm = {
 const sources: SourcesSnapshot = {
   cacheSeconds: 120,
   sources: [
-    { id: 'opencode-go', providerName: 'OpenCode Go', providers: ['opencode-go', 'opencode'], ready: true },
-    { id: 'deepseek', providerName: 'DeepSeek', providers: ['deepseek', 'deepseek-account'], ready: true },
+    { id: 'opencode-go', providerName: 'OpenCode Go', providers: ['opencode-go', 'opencode'], ready: true, keySource: 'dsh' },
+    { id: 'deepseek', providerName: 'DeepSeek', providers: ['deepseek', 'deepseek-account'], ready: true, keySource: 'config' },
   ],
-}
-
-const locale: LocaleFace = {
-  subscribe: () => () => {},
-  getSnapshot: () => ({ active: 'zh-CN' }),
 }
 
 function goReading(percentages: [number, number, number]): ProviderBalance {
@@ -82,9 +102,9 @@ function storeOf(state: Partial<BalanceState>, configured = true): FatFishStore 
 }
 
 const scenes = [
-  { label: 'Go 收起', store: storeOf({ balances: [goReading([12, 41, 35])] }), wide: true },
+  { label: 'Go 收起', store: storeOf({ balances: [goReading([26, 10, 5])] }), wide: true },
   { label: 'DeepSeek 收起', store: storeOf({ balances: [deepseekReading(110)], route: { provider: 'deepseek', model: 'deepseek-v4-pro' } }), wide: true },
-  { label: 'Go 展开', store: storeOf({ balances: [goReading([12, 41, 35])] }), wide: true, open: true },
+  { label: 'Go 展开', store: storeOf({ balances: [goReading([26, 10, 5])] }), wide: true, open: true },
   { label: 'DeepSeek 展开', store: storeOf({ balances: [deepseekReading(110)], route: { provider: 'deepseek', model: 'deepseek-v4-pro' } }), wide: true, open: true },
   { label: 'Go 快用完', store: storeOf({ balances: [goReading([100, 92, 78])] }), wide: true },
   { label: 'DeepSeek 模型 · 回退显示 Go', store: storeOf({ balances: [goReading([26, 10, 5])], route: { provider: 'deepseek', model: 'deepseek-v4-pro' } }), wide: true, open: true },

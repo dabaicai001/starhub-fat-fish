@@ -418,6 +418,25 @@
   color: var(--fish-error);
 }
 
+/* Error-boundary card: readable instead of a blank surface. */
+.crash {
+  display: grid;
+  gap: 4px;
+  margin: 4px 2px;
+  padding: 9px 10px;
+  border: 1px solid color-mix(in srgb, var(--fish-error) 40%, var(--fish-line));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fish-error) 8%, var(--fish-surface));
+  color: var(--fish-text);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+
+.crash strong {
+  font-weight: 750;
+  color: var(--fish-error);
+}
+
 /* ---------- settings page ---------- */
 
 .settings {

@@ -53,7 +53,12 @@ interface Summary {
 
 /** Active language tag, re-rendered when the user switches language. */
 function useLanguage(locale: LocaleFace): string {
-  return useSyncExternalStore(locale.subscribe, () => locale.getSnapshot().active)
+  // Both calls go through closures: the locale service methods are prototype
+  // methods, and passing `locale.subscribe` bare would lose `this` and throw.
+  return useSyncExternalStore(
+    listener => locale.subscribe(listener),
+    () => locale.getSnapshot().active,
+  )
 }
 
 /** Human duration for a reset countdown. */

@@ -13,9 +13,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
 import { NAMESPACE } from '../shared/protocol.ts'
+import { SlotBoundary } from './boundary.tsx'
 import { messages } from './locale.ts'
 import { FatFishSettings, SidebarWidget } from './widget.tsx'
-import type { FatFishConfig } from './widget.tsx'
+import type { FatFishConfig, WidgetProps } from './widget.tsx'
 import { PetRegistry, petRegistry } from './pets.tsx'
 import { FatFishStore } from './store.ts'
 
@@ -50,17 +51,22 @@ export function apply(ctx: Context): void {
 
   const language = (): string => ctx.locale.getSnapshot().active
 
+  const guardedWidget = (props: WidgetProps): JSX.Element =>
+    <SlotBoundary label={messages(language()).panel}><SidebarWidget {...props} /></SlotBoundary>
+
   ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
     name: 'sidebar.footer.action',
     id: ENTRY_ID,
     order: 5,
     inject: () => ({ store, locale: ctx.locale, form }),
-  }, SidebarWidget))
+  }, guardedWidget as never))
 
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section',
     id: NAMESPACE,
     order: 34,
     label: () => messages(language()).panel,
-  }, () => <FatFishSettings form={form} locale={ctx.locale} />))
+  }, (() => <SlotBoundary label={messages(language()).panel}>
+    <FatFishSettings form={form} locale={ctx.locale} />
+  </SlotBoundary>) as never))
 }
