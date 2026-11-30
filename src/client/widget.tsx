@@ -292,6 +292,11 @@ export function SidebarWidget({ wide, store, locale, form }: WidgetProps): JSX.E
     : claimed ? copy.moods[mood]
       : shown !== undefined ? copy.widget.fallback(shown.providerName)
         : copy.widget.wrongModel
+  // Only the visible source's real failures belong here: an unconfigured
+  // provider is a normal state, and another provider's failure is not this row's.
+  const problems = state.problems.filter(problem =>
+    problem.code !== 'not-configured'
+    && (shown === undefined || problem.sourceId === shown.sourceId))
   const variables = {
     '--fish-accent': accent,
     '--fish-accent-soft': pet.accentSoft,
@@ -350,7 +355,7 @@ export function SidebarWidget({ wide, store, locale, form }: WidgetProps): JSX.E
             </div>
           </>}
       {state.error !== undefined && <p role="alert" className={style.error}>{state.error}</p>}
-      {state.problems.map(problem => <p key={problem.sourceId} role="alert" className={style.error}>
+      {problems.map(problem => <p key={problem.sourceId} role="alert" className={style.error}>
         {copy.failed[problem.code] ?? problem.message}
       </p>)}
     </div>}

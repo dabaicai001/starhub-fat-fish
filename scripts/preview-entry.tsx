@@ -108,6 +108,10 @@ const scenes = [
   { label: 'DeepSeek 展开', store: storeOf({ balances: [deepseekReading(110)], route: { provider: 'deepseek', model: 'deepseek-v4-pro' } }), wide: true, open: true },
   { label: 'Go 快用完', store: storeOf({ balances: [goReading([100, 92, 78])] }), wide: true },
   { label: 'DeepSeek 模型 · 回退显示 Go', store: storeOf({ balances: [goReading([26, 10, 5])], route: { provider: 'deepseek', model: 'deepseek-v4-pro' } }), wide: true, open: true },
+  { label: 'Go 展开 · 另一家未配置', store: storeOf({
+    balances: [goReading([41, 16, 8])],
+    problems: [{ sourceId: 'deepseek', providerName: 'DeepSeek', code: 'not-configured', message: 'Add a DeepSeek API key in the plugin settings.' }],
+  }), wide: true, open: true },
   { label: '未配置', store: storeOf({ balances: [] }, false), wide: true, open: true },
   { label: '窄栏', store: storeOf({ balances: [deepseekReading(110)], route: { provider: 'deepseek', model: 'deepseek-v4-pro' } }), wide: false },
 ]
