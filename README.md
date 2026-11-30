@@ -3,8 +3,8 @@
 [![CI](https://github.com/dabaicai001/starhub-fat-fish/actions/workflows/ci.yml/badge.svg)](https://github.com/dabaicai001/starhub-fat-fish/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/dabaicai001/starhub-fat-fish)](https://github.com/dabaicai001/starhub-fat-fish/releases)
 
-侧边栏底部的一条大肥鱼，替你看当前模型厂家的余额：**OpenCode Go** 的三档额度、
-**DeepSeek** 的钱包金额，换模型就自动换数据源。点一下在侧边栏里展开，不跳页面。
+侧边栏底部的一条大肥鱼，替你看当前模型厂家的余额：**OpenCode Go / MiniMax** 的订阅配额、
+**DeepSeek / Kimi / OpenRouter** 的钱包金额，换模型就自动换数据源。点一下在侧边栏里展开，不跳页面。
 
 ![大肥鱼侧边栏挂件](docs/preview.png)
 
@@ -17,23 +17,33 @@
 | 侧边栏收起 | 退成头像 + 状态小圆点（绿 / 橙 / 红） |
 | 设置 → 大肥鱼 | OpenCode / DeepSeek 两个 Key、API 地址、缓存秒数 |
 
-## 两家的数据
+## 支持哪些厂家
 
-| 来源 | 端点 | 展示 |
+| 厂家 | 端点 | 展示形态 |
 |---|---|---|
-| OpenCode Go | `GET /inference/go/v1/usage` | 5 小时、本周、本月三档**百分比**（环内是剩余，卡片里也写已用） |
-| DeepSeek | `GET /user/balance` | 钱包**金额**（`balance_infos[]` 按币种），附「赠送 / 充值」备注 |
+| **OpenCode Go** | `GET /zen/go/v1/usage` | 5 小时 / 本周 / 本月 三档**百分比** |
+| **DeepSeek** | `GET /user/balance` | 钱包**金额**（`balance_infos[]` 按币种） |
+| **MiniMax**（含国内 / 国际） | `GET /v1/api/openplatform/coding_plan/remains` | 5 小时 / 每周 两档**百分比**（订阅配额） |
+| **Kimi / Moonshot** | `GET /v1/users/me/balance` | 钱包**金额**（CNY / USD） |
+| **OpenRouter** | `GET /api/v1/credits` | credits 剩余**金额**（USD，总额 − 已用） |
+
+新增一家的成本很低：一个 `BalanceSource`（怎么取数）+ 一个 `PetCharacter`（怎么画），见下面的扩展点。
+
+暂时没有余额接口、因此**不打算适配**的：OpenAI、Anthropic、Gemini、xAI、Groq、Mistral、Together、Fireworks、
+硅基流动（官方已下线余额接口）、火山方舟（余额属 AK/SK 签名的 OpenAPI）。这些只能探活或本地估算。
 
 ## Key 不用再粘一遍
 
 插件按这个顺序找 Key，前一个为空才看下一个：
 
 1. 插件设置里填的（优先级最高，可覆盖）；
-2. DSH 自己的凭据库：`ctx.credentials.resolve('DEEPSEEK_API_KEY')`、`OPENCODE_API_KEY`；
+2. DSH 自己的凭据库（`ctx.credentials.resolve`）：
+   `OPENCODE_GO_API_KEY` / `OPENCODE_API_KEY`、`DEEPSEEK_API_KEY`、`MINIMAX_CN_API_KEY` / `MINIMAX_API_KEY`、
+   `MOONSHOT_API_KEY` / `KIMI_CODING_KEY`、`OPENROUTER_API_KEY`；
 3. 进程环境变量。
 
-也就是说，只要你在 DSH 里配好了 DeepSeek 模型，挂件会直接复用那把 Key 开始显示余额，
-设置页一个字都不用填；OpenCode Go 则需要你在 `opencode.ai/console` 拿一把个人 Key 填进去。
+所以只要你在 DSH 里配过某家的模型，挂件就直接复用那把 Key 开始显示余额，设置页一个字都不用填。
+OpenCode Go、MiniMax 这类订阅还要求 Key 本身属于对应套餐，否则端点会返回 403。
 
 ## 装法
 

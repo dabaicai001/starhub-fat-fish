@@ -23,6 +23,9 @@ export interface FatFishConfig {
   baseUrl: string
   deepseekApiKey: string
   deepseekBaseUrl: string
+  minimaxApiKey: string
+  moonshotApiKey: string
+  openrouterApiKey: string
   cacheSeconds: number
 }
 
@@ -375,6 +378,9 @@ export function FatFishSettings({ form, locale }: {
   const saved = snapshot?.status === 'ready' ? snapshot.value : undefined
   const [apiKey, setApiKey] = useState('')
   const [deepseekApiKey, setDeepseekApiKey] = useState('')
+  const [minimaxApiKey, setMinimaxApiKey] = useState('')
+  const [moonshotApiKey, setMoonshotApiKey] = useState('')
+  const [openrouterApiKey, setOpenrouterApiKey] = useState('')
   const [baseUrl, setBaseUrl] = useState('https://opencode.ai')
   const [deepseekBaseUrl, setDeepseekBaseUrl] = useState('https://api.deepseek.com')
   const [cacheSeconds, setCacheSeconds] = useState('120')
@@ -398,9 +404,15 @@ export function FatFishSettings({ form, locale }: {
       const seconds = Math.min(3600, Math.max(15, Math.round(Number(cacheSeconds) || 120)))
       const opencode = apiKey.trim()
       const deepseek = deepseekApiKey.trim()
+      const minimax = minimaxApiKey.trim()
+      const moonshot = moonshotApiKey.trim()
+      const openrouter = openrouterApiKey.trim()
       const ops = [
         ...opencode === '' ? [] : [{ op: 'set' as const, path: ['apiKey'], value: opencode }],
         ...deepseek === '' ? [] : [{ op: 'set' as const, path: ['deepseekApiKey'], value: deepseek }],
+        ...minimax === '' ? [] : [{ op: 'set' as const, path: ['minimaxApiKey'], value: minimax }],
+        ...moonshot === '' ? [] : [{ op: 'set' as const, path: ['moonshotApiKey'], value: moonshot }],
+        ...openrouter === '' ? [] : [{ op: 'set' as const, path: ['openrouterApiKey'], value: openrouter }],
         { op: 'set' as const, path: ['baseUrl'], value: baseUrl.trim() === '' ? 'https://opencode.ai' : baseUrl.trim() },
         { op: 'set' as const, path: ['deepseekBaseUrl'], value: deepseekBaseUrl.trim() === '' ? 'https://api.deepseek.com' : deepseekBaseUrl.trim() },
         { op: 'set' as const, path: ['cacheSeconds'], value: seconds },
@@ -412,6 +424,9 @@ export function FatFishSettings({ form, locale }: {
       }
       setApiKey('')
       setDeepseekApiKey('')
+      setMinimaxApiKey('')
+      setMoonshotApiKey('')
+      setOpenrouterApiKey('')
       setNotice(copy.saved)
     } catch {
       setError(copy.failed)
@@ -461,6 +476,27 @@ export function FatFishSettings({ form, locale }: {
           <input value={deepseekBaseUrl} disabled={disabled} spellCheck={false}
             onChange={event => setDeepseekBaseUrl(event.currentTarget.value)} />
           <small>{copy.deepseekBaseUrlHint}</small>
+        </label>
+        <label className={style.field}>
+          <span>{copy.minimaxApiKey}</span>
+          <input type="password" autoComplete="off" spellCheck={false} value={minimaxApiKey} disabled={disabled}
+            placeholder={saved?.minimaxApiKey === '' || saved?.minimaxApiKey === undefined ? 'sk-…' : '•••••••• (已保存，留空保持不变)'}
+            onChange={event => setMinimaxApiKey(event.currentTarget.value)} />
+          <small>{copy.minimaxApiKeyHint}</small>
+        </label>
+        <label className={style.field}>
+          <span>{copy.moonshotApiKey}</span>
+          <input type="password" autoComplete="off" spellCheck={false} value={moonshotApiKey} disabled={disabled}
+            placeholder={saved?.moonshotApiKey === '' || saved?.moonshotApiKey === undefined ? 'sk-…' : '•••••••• (已保存，留空保持不变)'}
+            onChange={event => setMoonshotApiKey(event.currentTarget.value)} />
+          <small>{copy.moonshotApiKeyHint}</small>
+        </label>
+        <label className={style.field}>
+          <span>{copy.openrouterApiKey}</span>
+          <input type="password" autoComplete="off" spellCheck={false} value={openrouterApiKey} disabled={disabled}
+            placeholder={saved?.openrouterApiKey === '' || saved?.openrouterApiKey === undefined ? 'sk-…' : '•••••••• (已保存，留空保持不变)'}
+            onChange={event => setOpenrouterApiKey(event.currentTarget.value)} />
+          <small>{copy.openrouterApiKeyHint}</small>
         </label>
         <label className={style.field}>
           <span>{copy.cacheSeconds}</span>

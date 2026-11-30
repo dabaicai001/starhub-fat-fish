@@ -20,6 +20,8 @@ export interface DeepseekOptions {
   apiKey: () => string
   /** Current base URL, such as `https://api.deepseek.com`. */
   baseUrl: () => string
+  /** Where the resolved key came from. */
+  keySource: () => 'config' | 'dsh' | 'none'
 }
 
 /** One parsed wallet entry, or the reason the payload was unusable. */
@@ -81,6 +83,7 @@ export function createDeepseekSource(options: DeepseekOptions): BalanceSource {
     providerName: 'DeepSeek',
     providers: ['deepseek', 'deepseek-account', 'deepseek-api'],
     ready: () => options.apiKey().trim() !== '',
+    keySource: options.keySource,
     async fetch(signal: AbortSignal): Promise<SourceOutcome> {
       const apiKey = options.apiKey().trim()
       if (apiKey === '') {

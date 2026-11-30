@@ -20,6 +20,8 @@ export interface BalanceSource {
   readonly providers: readonly string[]
   /** Whether the source currently holds what it needs to answer, such as an API key. */
   ready(): boolean
+  /** Where the key comes from, so the panel can explain why it already works. */
+  keySource?(): 'config' | 'dsh' | 'none'
   /**
    * Read the provider's quota.
    * @param signal - cancellation for a superseded or disposed request.

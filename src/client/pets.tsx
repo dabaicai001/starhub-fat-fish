@@ -77,7 +77,13 @@ export class PetRegistry {
 export const WHALE_GIRL_PET: PetCharacter = {
   id: 'whale-girl',
   name: '大肥鱼',
-  providers: ['opencode-go', 'opencode', 'deepseek', 'deepseek-account', 'deepseek-api'],
+  providers: [
+    'opencode-go', 'opencode',
+    'deepseek', 'deepseek-account', 'deepseek-api',
+    'minimax-cn', 'minimax', 'minimax-intl',
+    'moonshot', 'moonshot-intl', 'kimi', 'kimi-coding',
+    'openrouter',
+  ],
   accent: '#3aa7e8',
   accentSoft: '#c6e6fb',
   avatar: avatarUrl,

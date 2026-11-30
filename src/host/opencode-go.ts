@@ -24,6 +24,8 @@ export interface OpencodeGoOptions {
   apiKey: () => string
   /** Current base URL, such as `https://opencode.ai`. */
   baseUrl: () => string
+  /** Where the resolved key came from. */
+  keySource: () => 'config' | 'dsh' | 'none'
 }
 
 /** One parsed meter, or the reason the payload was unusable. */
@@ -67,6 +69,7 @@ export function createOpencodeGoSource(options: OpencodeGoOptions): BalanceSourc
     providerName: 'OpenCode Go',
     providers: ['opencode-go', 'opencode'],
     ready: () => options.apiKey().trim() !== '',
+    keySource: options.keySource,
     async fetch(signal: AbortSignal): Promise<SourceOutcome> {
       const apiKey = options.apiKey().trim()
       if (apiKey === '') {

@@ -1,9 +1,10 @@
 /**
- * Host half: configuration, the provider source registry, and the RPC channel
- * the sidebar panel reads through.
+ * Host half: configuration, the provider source registry, and the RPC routes
+ * the sidebar widget reads through.
  *
- * The browser half never sees the API key. It asks this Host over the generic
- * `connection` RPC channel, and this half fans out to the registered sources.
+ * The browser half never sees an API key. It asks this Host over exact Fetch
+ * routes on the shared `/api` channel, and this half fans out to the registered
+ * sources. Keys are reused from DSH's own credential store whenever possible.
  *
  * @module @starhub/dsh-fat-fish
  */
@@ -16,7 +17,10 @@ import type {} from '@deepseek-ai/dsh-settings'
 import { NAMESPACE, RPC_CHANNEL, RPC_PATH } from '../shared/protocol.ts'
 import type { BalancesSnapshot, RpcResult, SourcesSnapshot } from '../shared/protocol.ts'
 import { createDeepseekSource } from './deepseek.ts'
+import { createMinimaxSource } from './minimax.ts'
+import { createMoonshotSource } from './moonshot.ts'
 import { createOpencodeGoSource } from './opencode-go.ts'
+import { createOpenrouterSource } from './openrouter.ts'
 import { BalanceRegistry } from './registry.ts'
 import type { BalanceSource } from './registry.ts'
 
@@ -52,10 +56,16 @@ export interface ConfigValues {
   apiKey: Volatile<string>
   /** OpenCode origin, kept configurable for proxies and self-hosted gateways. */
   baseUrl: Volatile<string>
-  /** DeepSeek API key used for the wallet endpoint; empty falls back to `DEEPSEEK_API_KEY`. */
+  /** DeepSeek API key used for the wallet endpoint; empty falls back to the credential store. */
   deepseekApiKey: Volatile<string>
   /** DeepSeek origin, kept configurable for proxies and self-hosted gateways. */
   deepseekBaseUrl: Volatile<string>
+  /** MiniMax API key; empty falls back to `MINIMAX_CN_API_KEY`. */
+  minimaxApiKey: Volatile<string>
+  /** Moonshot / Kimi API key; empty falls back to `MOONSHOT_API_KEY`. */
+  moonshotApiKey: Volatile<string>
+  /** OpenRouter API key; empty falls back to `OPENROUTER_API_KEY`. */
+  openrouterApiKey: Volatile<string>
   /** How long a live reading may be reused before the panel refetches. */
   cacheSeconds: Volatile<number>
 }
@@ -66,12 +76,15 @@ export const Config = schema.object({
   baseUrl: schema.string().default('https://opencode.ai').volatile(),
   deepseekApiKey: schema.string().default('').volatile(),
   deepseekBaseUrl: schema.string().default('https://api.deepseek.com').volatile(),
+  minimaxApiKey: schema.string().default('').volatile(),
+  moonshotApiKey: schema.string().default('').volatile(),
+  openrouterApiKey: schema.string().default('').volatile(),
   cacheSeconds: schema.number().default(120).volatile(),
 })
 
 export const name = NAMESPACE
 
-/** The settings service is required; the RPC channel is only available with a browser carrier. */
+/** The settings service is required; the browser routes need a browser carrier. */
 export const inject = ['settings']
 
 /** Registry of the currently active plugin instance, for other Host plugins. */
@@ -94,9 +107,18 @@ export function registerBalanceSource(source: BalanceSource): () => void {
   return active.register(source)
 }
 
+/** Every key this plugin may reuse from the DSH credential store, per source. */
+interface SharedKeys {
+  opencode: string
+  deepseek: string
+  minimax: string
+  moonshot: string
+  openrouter: string
+}
+
 /**
  * Mount the source registry, publish the Settings page, and answer the browser
- * half on the RPC channel.
+ * half on the `/api` channel.
  * @param ctx - Host plugin context.
  * @param config - validated row configuration.
  */
@@ -110,7 +132,7 @@ export function apply(ctx: Context, config: ConfigValues): void {
   // Keys already configured for DSH's own model providers are reused, so the
   // user usually does not have to paste anything twice.
   const credentials = ctx.get('credentials') as CredentialProvider | undefined
-  let sharedKeys: { deepseek: string; opencode: string } = { deepseek: '', opencode: '' }
+  let sharedKeys: SharedKeys = { opencode: '', deepseek: '', minimax: '', moonshot: '', openrouter: '' }
 
   const readShared = async (name: string): Promise<string> => {
     if (credentials !== undefined) {
@@ -125,13 +147,30 @@ export function apply(ctx: Context, config: ConfigValues): void {
     return (process.env[name] ?? '').trim()
   }
 
+  const readFirst = async (...names: readonly string[]): Promise<string> => {
+    for (const name of names) {
+      const value = await readShared(name)
+      if (value !== '') return value
+    }
+    return ''
+  }
+
   const refreshSharedKeys = async (): Promise<void> => {
-    const [deepseek, goKey, opencode] = await Promise.all([
-      readShared('DEEPSEEK_API_KEY'),
-      readShared('OPENCODE_GO_API_KEY'),
-      readShared('OPENCODE_API_KEY'),
+    const [opencodeGo, opencode, deepseek, minimax, moonshot, openrouter] = await Promise.all([
+      readFirst('OPENCODE_GO_API_KEY'),
+      readFirst('OPENCODE_API_KEY'),
+      readFirst('DEEPSEEK_API_KEY'),
+      readFirst('MINIMAX_CN_API_KEY', 'MINIMAX_API_KEY'),
+      readFirst('MOONSHOT_API_KEY', 'KIMI_CODING_KEY'),
+      readFirst('OPENROUTER_API_KEY'),
     ])
-    sharedKeys = { deepseek, opencode: goKey !== '' ? goKey : opencode }
+    sharedKeys = {
+      opencode: opencodeGo !== '' ? opencodeGo : opencode,
+      deepseek,
+      minimax,
+      moonshot,
+      openrouter,
+    }
   }
 
   ctx.effect(() => {
@@ -139,53 +178,68 @@ export function apply(ctx: Context, config: ConfigValues): void {
     return ctx.on('credentials/reference-updated', () => { void refreshSharedKeys() })
   }, 'fat-fish: shared credentials')
 
-  const opencodeKey = (): string => String(config.apiKey.get()).trim() || sharedKeys.opencode
-  const deepseekKey = (): string => String(config.deepseekApiKey.get()).trim() || sharedKeys.deepseek
+  /** Configured key wins; otherwise the shared credential; otherwise nothing. */
+  const keyOf = (field: Volatile<string>, shared: () => string): string => {
+    const configured = String(field.get()).trim()
+    return configured !== '' ? configured : shared()
+  }
+  /** Which of those two supplied the key. */
+  const sourceOf = (field: Volatile<string>, shared: () => string): 'config' | 'dsh' | 'none' => {
+    if (String(field.get()).trim() !== '') return 'config'
+    return shared() !== '' ? 'dsh' : 'none'
+  }
 
-  const disposeGo = registry.register(createOpencodeGoSource({
-    apiKey: opencodeKey,
-    baseUrl: () => String(config.baseUrl.get()),
-  }))
-
-  const disposeDeepseek = registry.register(createDeepseekSource({
-    apiKey: deepseekKey,
-    baseUrl: () => String(config.deepseekBaseUrl.get()),
-  }))
+  const sources: BalanceSource[] = [
+    createOpencodeGoSource({
+      apiKey: () => keyOf(config.apiKey, () => sharedKeys.opencode),
+      baseUrl: () => String(config.baseUrl.get()),
+      keySource: () => sourceOf(config.apiKey, () => sharedKeys.opencode),
+    }),
+    createDeepseekSource({
+      apiKey: () => keyOf(config.deepseekApiKey, () => sharedKeys.deepseek),
+      baseUrl: () => String(config.deepseekBaseUrl.get()),
+      keySource: () => sourceOf(config.deepseekApiKey, () => sharedKeys.deepseek),
+    }),
+    createMinimaxSource({
+      apiKey: () => keyOf(config.minimaxApiKey, () => sharedKeys.minimax),
+      baseUrl: () => 'https://api.minimaxi.com',
+      keySource: () => sourceOf(config.minimaxApiKey, () => sharedKeys.minimax),
+    }),
+    createMoonshotSource({
+      apiKey: () => keyOf(config.moonshotApiKey, () => sharedKeys.moonshot),
+      baseUrl: () => 'https://api.moonshot.cn',
+      keySource: () => sourceOf(config.moonshotApiKey, () => sharedKeys.moonshot),
+    }),
+    createOpenrouterSource({
+      apiKey: () => keyOf(config.openrouterApiKey, () => sharedKeys.openrouter),
+      baseUrl: () => 'https://openrouter.ai',
+      keySource: () => sourceOf(config.openrouterApiKey, () => sharedKeys.openrouter),
+    }),
+  ]
 
   active = registry
-  ctx.effect(() => () => {
-    disposeGo()
-    disposeDeepseek()
-    registry.invalidate()
-    if (active === registry) active = undefined
+  ctx.effect(() => {
+    const disposers = sources.map(source => registry.register(source))
+    return () => {
+      for (const dispose of disposers) dispose()
+      registry.invalidate()
+      if (active === registry) active = undefined
+    }
   }, 'fat-fish: provider sources')
 
   // The plugin ships its own Settings page instead of an auto-generated form.
   ctx.effect(() => ctx.settings.configure({ auto: false }, ctx.fiber), 'fat-fish: settings page')
 
-  const keySourceOf = (sourceId: string): 'config' | 'dsh' | 'none' => {
-    if (sourceId === 'opencode-go') {
-      if (String(config.apiKey.get()).trim() !== '') return 'config'
-      return sharedKeys.opencode !== '' ? 'dsh' : 'none'
-    }
-    if (sourceId === 'deepseek') {
-      if (String(config.deepseekApiKey.get()).trim() !== '') return 'config'
-      return sharedKeys.deepseek !== '' ? 'dsh' : 'none'
-    }
-    return 'none'
-  }
-
-  const sources = (): SourcesSnapshot => ({
+  const sourcesSnapshot = (): SourcesSnapshot => ({
     cacheSeconds: Number(config.cacheSeconds.get()) || 0,
     sources: registry.list().map(source => ({
       id: source.id,
       providerName: source.providerName,
       providers: [...source.providers],
       ready: source.ready(),
-      keySource: keySourceOf(source.id),
+      keySource: source.keySource?.() ?? 'none',
     })),
   })
-
 
   // Exact Fetch routes on the shared `/api` channel: the browser's `rpc.call()`
   // posts the usual client-request envelope, and each response carries the
@@ -203,7 +257,7 @@ export function apply(ctx: Context, config: ConfigValues): void {
       const respond = (result: RpcResult<unknown>): Response =>
         Response.json({ type: 'server-response', rpcId, result })
       try {
-        if (operation === 'sources') return respond({ ok: true, value: sources() } satisfies RpcResult<SourcesSnapshot>)
+        if (operation === 'sources') return respond({ ok: true, value: sourcesSnapshot() } satisfies RpcResult<SourcesSnapshot>)
         const force = typeof envelope.payload === 'object' && envelope.payload !== null
           && (envelope.payload as { force?: unknown }).force === true
         const snapshot = await registry.snapshot({ signal: request.signal, cacheMs: cacheMs(), force })
