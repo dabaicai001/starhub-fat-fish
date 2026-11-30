@@ -1,0 +1,3 @@
+- insert:
+    - id: starhub-fat-fish
+      name: '@starhub/dsh-fat-fish'

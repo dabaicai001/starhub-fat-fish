@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Fat Fish",
+    "description": "A chubby fish in the sidebar that reads your OpenCode Go quota (five-hour, weekly, and monthly windows), switching to the matching companion when another model provider becomes active.",
+    "detail": "docs/DETAIL.md"
+  }
+}

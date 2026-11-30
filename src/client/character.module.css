@@ -1,0 +1,94 @@
+/* Character artwork animation. Colours live in the SVG; only motion is here. */
+
+.character {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 12px 20px rgb(18 59 72 / 18%));
+}
+
+.float {
+  animation: float 4.6s ease-in-out infinite;
+  transform-origin: 64px 74px;
+}
+
+.sleepy {
+  animation-duration: 7.4s;
+}
+
+.tail {
+  animation: tail 2.9s ease-in-out infinite;
+  transform-origin: 96px 64px;
+}
+
+.blink {
+  animation: blink 5.4s steps(1, end) infinite;
+  transform-origin: 62px 60px;
+}
+
+.bubble {
+  animation: bubble 3.8s ease-in-out infinite;
+  transform-origin: 103px 26px;
+}
+
+.drop {
+  animation: drop 1.7s ease-in-out infinite;
+}
+
+.zzz {
+  animation: bubble 3.1s ease-in-out infinite;
+}
+
+.sparkle {
+  animation: sparkle 2.7s ease-in-out infinite;
+  transform-origin: 62px 60px;
+}
+
+.tentacles {
+  animation: tentacles 5.2s ease-in-out infinite;
+  transform-origin: 62px 66px;
+}
+
+.icon {
+  display: block;
+}
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-6px) rotate(1.5deg); }
+}
+
+@keyframes tail {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-9deg); }
+}
+
+@keyframes blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  94%, 97% { transform: scaleY(0.08); }
+}
+
+@keyframes bubble {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-3.5px) scale(1.04); }
+}
+
+@keyframes drop {
+  0%, 100% { transform: translateY(0); opacity: 0.9; }
+  50% { transform: translateY(4px); opacity: 0.55; }
+}
+
+@keyframes sparkle {
+  0%, 100% { transform: scale(0.86); opacity: 0.65; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+@keyframes tentacles {
+  0%, 100% { transform: rotate(-2.5deg); }
+  50% { transform: rotate(2.5deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .float, .tail, .blink, .bubble, .drop, .zzz, .sparkle, .tentacles {
+    animation: none;
+  }
+}
