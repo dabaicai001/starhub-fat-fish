@@ -272,16 +272,21 @@ export function SidebarWidget({ wide, store, locale, form }: WidgetProps): JSX.E
   const claimed = source !== undefined
   const reading = claimed ? state.balances.find(balance => balance.sourceId === source.id) : undefined
   const fallbackReading = state.balances[0]
-  const shown = claimed ? reading : undefined
+  // A model with no source of its own still shows the nearest available reading,
+  // labelled as such, so the widget never sits empty.
+  const shown = reading ?? fallbackReading
+  const showingFallback = reading === undefined && fallbackReading !== undefined
   const configured = store.configured()
   const summary = summarize(shown, language)
-  const mood = moodOf(shown, configured && claimed)
+  const mood = moodOf(shown, configured && (claimed || showingFallback))
   const accent = summary.tone === 'bad' ? '#f2545b' : summary.tone === 'warn' ? '#f5a524' : pet.accent
   const providerName = shown?.providerName
     ?? source?.providerName
     ?? (route === undefined ? copy.noModel : route.provider)
   const line = !configured ? copy.widget.needKey
-    : claimed ? copy.moods[mood] : copy.widget.wrongModel
+    : claimed ? copy.moods[mood]
+      : shown !== undefined ? copy.widget.fallback(shown.providerName)
+        : copy.widget.wrongModel
   const variables = {
     '--fish-accent': accent,
     '--fish-accent-soft': pet.accentSoft,
@@ -320,12 +325,9 @@ export function SidebarWidget({ wide, store, locale, form }: WidgetProps): JSX.E
         : shown === undefined
           ? <>
             <p className={style.bodyText}>{copy.widget.wrongModel}</p>
-            {fallbackReading !== undefined && <div className={style.meters}>
-              {fallbackReading.meters.map(meter => <MeterRow key={meter.id} meter={meter} copy={copy}
-                now={now} language={language} accent={accent} />)}
-            </div>}
           </>
           : <>
+            {showingFallback && <p className={style.note}>{copy.widget.fallback(shown.providerName)}</p>}
             <div className={style.meters}>
               {shown.meters.map(meter => <MeterRow key={meter.id} meter={meter} copy={copy} now={now}
                 language={language} accent={accent} />)}

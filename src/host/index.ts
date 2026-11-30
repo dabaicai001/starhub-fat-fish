@@ -126,8 +126,12 @@ export function apply(ctx: Context, config: ConfigValues): void {
   }
 
   const refreshSharedKeys = async (): Promise<void> => {
-    const [deepseek, opencode] = await Promise.all([readShared('DEEPSEEK_API_KEY'), readShared('OPENCODE_API_KEY')])
-    sharedKeys = { deepseek, opencode }
+    const [deepseek, goKey, opencode] = await Promise.all([
+      readShared('DEEPSEEK_API_KEY'),
+      readShared('OPENCODE_GO_API_KEY'),
+      readShared('OPENCODE_API_KEY'),
+    ])
+    sharedKeys = { deepseek, opencode: goKey !== '' ? goKey : opencode }
   }
 
   ctx.effect(() => {

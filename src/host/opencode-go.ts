@@ -12,8 +12,8 @@
 import type { BalanceMeter, BalanceProblem, SourceOutcome } from '../shared/protocol.ts'
 import type { BalanceSource } from './registry.ts'
 
-/** Endpoint path appended to the configured base URL. */
-const USAGE_PATH = '/inference/go/v1/usage'
+/** Endpoint paths, most specific first; the Zen path is the one the desktop widgets use. */
+const USAGE_PATHS = ['/zen/go/v1/usage', '/inference/go/v1/usage'] as const
 
 /** Window ids the endpoint reports, in the order the panel shows them. */
 const WINDOWS = ['rolling', 'weekly', 'monthly'] as const
@@ -72,30 +72,42 @@ export function createOpencodeGoSource(options: OpencodeGoOptions): BalanceSourc
       if (apiKey === '') {
         return { ok: false, problem: problem('not-configured', 'Add an OpenCode Go API key in the plugin settings.') }
       }
-      let url: URL
-      try {
-        url = new URL(USAGE_PATH, normalizeBase(options.baseUrl()))
-      } catch {
-        return { ok: false, problem: problem('unsupported', 'The configured base URL is not a valid HTTP URL.') }
+      let response: Response | undefined
+      let lastError: unknown
+      for (const path of USAGE_PATHS) {
+        let url: URL
+        try {
+          url = new URL(path, normalizeBase(options.baseUrl()))
+        } catch {
+          return { ok: false, problem: problem('unsupported', 'The configured base URL is not a valid HTTP URL.') }
+        }
+        try {
+          const attempt = await fetch(url, {
+            method: 'GET',
+            redirect: 'error',
+            headers: {
+              authorization: `Bearer ${apiKey}`,
+              accept: 'application/json',
+              'user-agent': 'starhub-fat-fish/0.2 (+https://github.com/dabaicai001/starhub-fat-fish)',
+            },
+            signal,
+          })
+          if (attempt.status === 404) {
+            await discard(attempt)
+            continue
+          }
+          response = attempt
+          break
+        } catch (error: unknown) {
+          lastError = error
+          break
+        }
       }
-
-      let response: Response
-      try {
-        response = await fetch(url, {
-          method: 'GET',
-          redirect: 'error',
-          headers: {
-            authorization: `Bearer ${apiKey}`,
-            accept: 'application/json',
-            'user-agent': 'starhub-fat-fish/0.1 (+https://github.com/dabaicai001/starhub-fat-fish)',
-          },
-          signal,
-        })
-      } catch (error: unknown) {
-        if (signal.aborted) throw error
+      if (response === undefined) {
+        if (signal.aborted) throw lastError ?? new Error('aborted')
         return {
           ok: false,
-          problem: problem('network', error instanceof Error ? error.message : 'The usage request failed.'),
+          problem: problem('network', lastError instanceof Error ? lastError.message : 'The usage request failed.'),
         }
       }
 
