@@ -1,0 +1,83 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  # The plugin is plain JavaScript with the artwork inlined as data URLs, so one
+  # tarball serves every desktop platform. Each runner still proves that the
+  # checkout type-checks, tests, and packs on its OS before a release is cut.
+  verify:
+    name: verify (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+
+      - name: Type-check and unit tests
+        run: |
+          npm test
+          npx tsc --noEmit
+
+      - name: Bundle both halves
+        run: node scripts/build.mjs
+
+      - name: Pack the bundle
+        run: npm pack
+
+      - name: Assert the bundle is platform-neutral
+        shell: bash
+        run: |
+          node -e "
+          const p = require('./package.json')
+          const bad = ['os', 'cpu', 'libc'].filter((key) => p[key] !== undefined)
+          if (bad.length) { console.error('platform-specific manifest fields: ' + bad.join(', ')); process.exit(1) }
+          console.log('platform-neutral manifest')
+          "
+
+  release:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci --ignore-scripts
+      - run: node scripts/build.mjs
+      - run: npm pack
+
+      - name: Publish the release with the universal tarball
+        uses: softprops/action-gh-release@v2
+        with:
+          files: '*.tgz'
+          generate_release_notes: true
+          body: |
+            `@starhub/dsh-fat-fish` — 侧边栏的大肥鱼挂件，显示当前模型厂家的余额。
+
+            这个 tarball 不区分平台（纯 JavaScript，角色图内联为 data URL），
+            Windows / macOS / Linux 共用同一个包：
+
+            ```bash
+            dsh plugin add ./starhub-dsh-fat-fish-${{ replace(github.ref_name, 'v', '') }}.tgz
+            ```
+
+            安装后在 DSH 设置里填 OpenCode Go / DeepSeek 的 Key，或让它复用
+            DSH 凭据库里已有的 `OPENCODE_GO_API_KEY` / `DEEPSEEK_API_KEY`。

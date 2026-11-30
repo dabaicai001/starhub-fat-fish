@@ -1,5 +1,8 @@
 # 大肥鱼 · Fat Fish
 
+[![CI](https://github.com/dabaicai001/starhub-fat-fish/actions/workflows/ci.yml/badge.svg)](https://github.com/dabaicai001/starhub-fat-fish/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/dabaicai001/starhub-fat-fish)](https://github.com/dabaicai001/starhub-fat-fish/releases)
+
 侧边栏底部的一条大肥鱼，替你看当前模型厂家的余额：**OpenCode Go** 的三档额度、
 **DeepSeek** 的钱包金额，换模型就自动换数据源。点一下在侧边栏里展开，不跳页面。
 
@@ -34,19 +37,24 @@
 
 ## 装法
 
+插件是**纯 JavaScript**：Host 半只依赖 DSH 提供的 `@deepseek-ai/*`，浏览器半只依赖宿主给的 React，
+角色图以 data URL 内联进 bundle，没有原生依赖、没有平台二进制。所以**一个 tarball 三端通用**
+（Windows / macOS / Linux，桌面与 Web 宿主均可）。
+
+```bash
+# 从 Release 下载最新的 starhub-dsh-fat-fish-<版本>.tgz
+dsh plugin add ./starhub-dsh-fat-fish-0.2.2.tgz
+```
+
+或者在 DSH 插件页安装这个 tarball。装好后刷新页面，侧边栏底部就会出现头像。
+
+自己构建：
+
 ```bash
 npm install
 npm run build     # dist/host.js + dist/client.js
 npm pack          # 出 .tgz
 ```
-
-在 DSH 插件页安装这个 tarball，或：
-
-```bash
-dsh plugin add ./starhub-dsh-fat-fish-0.2.0.tgz
-```
-
-装好后刷新页面，侧边栏底部就会出现头像。
 
 ## 扩展：给别的厂家加伙伴
 
