@@ -76,8 +76,10 @@ jobs:
             Windows / macOS / Linux 共用同一个包：
 
             ```bash
-            dsh plugin add ./starhub-dsh-fat-fish-${{ replace(github.ref_name, 'v', '') }}.tgz
+            dsh plugin add ./starhub-dsh-fat-fish-<版本>.tgz
             ```
+
+            （Release 资产名形如 `starhub-dsh-fat-fish-0.2.2.tgz`，版本号不带 `v`。）
 
             安装后在 DSH 设置里填 OpenCode Go / DeepSeek 的 Key，或让它复用
             DSH 凭据库里已有的 `OPENCODE_GO_API_KEY` / `DEEPSEEK_API_KEY`。
