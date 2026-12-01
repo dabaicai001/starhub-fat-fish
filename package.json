@@ -1,6 +1,6 @@
 {
   "name": "@starhub/dsh-fat-fish",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "A chubby anime fish in the DSH sidebar that shows your OpenCode Go quota, with one character per model provider",
   "type": "module",
   "repository": "github:dabaicai001/starhub-fat-fish",

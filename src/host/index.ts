@@ -131,10 +131,17 @@ export function apply(ctx: Context, config: ConfigValues): void {
 
   // Keys already configured for DSH's own model providers are reused, so the
   // user usually does not have to paste anything twice.
-  const credentials = ctx.get('credentials') as CredentialProvider | undefined
+  //
+  // The credential store is resolved lazily on every snapshot read: on a cold
+  // start the plugin may activate before that service (and its YAML) is ready,
+  // and nothing emits an event once it finally loads. Reading only at apply
+  // time is exactly the "works after install, dead after restart" bug.
+  const credentialsOf = (): CredentialProvider | undefined =>
+    ctx.get('credentials') as CredentialProvider | undefined
   let sharedKeys: SharedKeys = { opencode: '', deepseek: '', minimax: '', moonshot: '', openrouter: '' }
 
   const readShared = async (name: string): Promise<string> => {
+    const credentials = credentialsOf()
     if (credentials !== undefined) {
       try {
         const hit = await credentials.resolve(credentialRef(name))
@@ -164,18 +171,35 @@ export function apply(ctx: Context, config: ConfigValues): void {
       readFirst('MOONSHOT_API_KEY', 'KIMI_CODING_KEY'),
       readFirst('OPENROUTER_API_KEY'),
     ])
-    sharedKeys = {
+    const next: SharedKeys = {
       opencode: opencodeGo !== '' ? opencodeGo : opencode,
       deepseek,
       minimax,
       moonshot,
       openrouter,
     }
+    const changed = (Object.keys(next) as (keyof SharedKeys)[]).some(key => next[key] !== sharedKeys[key])
+    sharedKeys = next
+    // A key that arrived late invalidates readings cached while it was missing.
+    if (changed) registry.invalidate()
+  }
+
+  // One shared refresh at a time, throttled so a polling widget does not hammer
+  // the credential store; `force` bypasses the throttle after an explicit edit.
+  let lastRefresh = 0
+  let refreshing: Promise<void> | undefined
+  const ensureSharedKeys = async (force: boolean): Promise<void> => {
+    if (!force && Date.now() - lastRefresh < 2_000) return
+    refreshing ??= refreshSharedKeys().finally(() => {
+      refreshing = undefined
+      lastRefresh = Date.now()
+    })
+    await refreshing
   }
 
   ctx.effect(() => {
-    void refreshSharedKeys()
-    return ctx.on('credentials/reference-updated', () => { void refreshSharedKeys() })
+    void ensureSharedKeys(true)
+    return ctx.on('credentials/reference-updated', () => { void ensureSharedKeys(true) })
   }, 'fat-fish: shared credentials')
 
   /** Configured key wins; otherwise the shared credential; otherwise nothing. */
@@ -254,12 +278,15 @@ export function apply(ctx: Context, config: ConfigValues): void {
         return new Response('body is not JSON', { status: 400 })
       }
       const rpcId = typeof envelope.rpcId === 'string' ? envelope.rpcId : 'invalid-request'
+      const force = typeof envelope.payload === 'object' && envelope.payload !== null
+        && (envelope.payload as { force?: unknown }).force === true
       const respond = (result: RpcResult<unknown>): Response =>
         Response.json({ type: 'server-response', rpcId, result })
       try {
+        // Every read re-checks the shared keys, so a cold start that began
+        // before the credential store was ready still recovers on first use.
+        await ensureSharedKeys(force || operation === 'sources')
         if (operation === 'sources') return respond({ ok: true, value: sourcesSnapshot() } satisfies RpcResult<SourcesSnapshot>)
-        const force = typeof envelope.payload === 'object' && envelope.payload !== null
-          && (envelope.payload as { force?: unknown }).force === true
         const snapshot = await registry.snapshot({ signal: request.signal, cacheMs: cacheMs(), force })
         return respond({ ok: true, value: snapshot } satisfies RpcResult<BalancesSnapshot>)
       } catch (error: unknown) {
