@@ -102,11 +102,17 @@ function summarize(reading: ProviderBalance | undefined, language: string): Summ
   if (reading === undefined) return { text: '—', tone: 'ok', percent: undefined }
   const percents = reading.meters.filter(isPercent)
   if (percents.length > 0) {
-    const lowest = percents.reduce((worst, meter) => meter.usedPercent > worst.usedPercent ? meter : worst, percents[0] as PercentMeter)
-    const percent = remainingOf(lowest)
+    const tightest = percents.reduce((worst, meter) => meter.usedPercent > worst.usedPercent ? meter : worst, percents[0] as PercentMeter)
+    // The headline window is the one the source names (the short window a user
+    // acts on); urgency still follows the tightest window so nothing hides.
+    const primary = reading.primaryMeterId === undefined
+      ? tightest
+      : percents.find(meter => meter.id === reading.primaryMeterId) ?? tightest
+    const percent = remainingOf(primary)
+    const worst = remainingOf(tightest)
     return {
       text: `${Math.round(percent)}%`,
-      tone: percent <= 0 ? 'bad' : percent <= 15 ? 'warn' : 'ok',
+      tone: worst <= 0 ? 'bad' : worst <= 15 ? 'warn' : 'ok',
       percent,
     }
   }

@@ -141,6 +141,7 @@ export function createOpencodeGoSource(options: OpencodeGoOptions): BalanceSourc
           sourceId: 'opencode-go',
           providerName: 'OpenCode Go',
           meters: parsed.meters,
+          primaryMeterId: 'rolling',
           fetchedAt: Date.now(),
         },
       }

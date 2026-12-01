@@ -149,6 +149,7 @@ export function createMinimaxSource(options: MinimaxOptions): BalanceSource {
           sourceId: 'minimax',
           providerName: 'MiniMax',
           meters: parsed.meters,
+          primaryMeterId: 'interval',
           fetchedAt: Date.now(),
         },
       }

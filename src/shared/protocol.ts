@@ -62,6 +62,12 @@ export interface ProviderBalance {
   plan?: string
   /** One entry per quota window, in display order. */
   meters: BalanceMeter[]
+  /**
+   * Window whose share is the headline figure. When absent the tightest window
+   * is used. A short window (five hours) is the one a user acts on, so sources
+   * name it here instead of letting a long window win by being tighter.
+   */
+  primaryMeterId?: string
   /** Epoch milliseconds of the reading. */
   fetchedAt: number
   /** Optional provider note rendered under the meters. */

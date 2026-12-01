@@ -63,6 +63,7 @@ function goReading(percentages: [number, number, number]): ProviderBalance {
   return {
     sourceId: 'opencode-go',
     providerName: 'OpenCode Go',
+    primaryMeterId: 'rolling',
     meters: [
       { kind: 'percent', id: 'rolling', usedPercent: percentages[0], status: percentages[0] >= 100 ? 'limited' : 'ok', resetsAt: new Date(now + 3 * 3600_000).toISOString() },
       { kind: 'percent', id: 'weekly', usedPercent: percentages[1], status: percentages[1] >= 100 ? 'limited' : 'ok', resetsAt: new Date(now + 2 * 86_400_000).toISOString() },
@@ -102,12 +103,12 @@ function storeOf(state: Partial<BalanceState>, configured = true): FatFishStore 
 }
 
 const scenes = [
-  { label: 'Go 收起', store: storeOf({ balances: [goReading([26, 10, 5])] }), wide: true },
+  { label: 'Go 收起', store: storeOf({ balances: [goReading([10, 36, 20])] }), wide: true },
   { label: 'DeepSeek 收起', store: storeOf({ balances: [deepseekReading(110)], route: { provider: 'deepseek', model: 'deepseek-v4-pro' } }), wide: true },
-  { label: 'Go 展开', store: storeOf({ balances: [goReading([26, 10, 5])] }), wide: true, open: true },
+  { label: 'Go 展开', store: storeOf({ balances: [goReading([10, 36, 20])] }), wide: true, open: true },
   { label: 'DeepSeek 展开', store: storeOf({ balances: [deepseekReading(110)], route: { provider: 'deepseek', model: 'deepseek-v4-pro' } }), wide: true, open: true },
   { label: 'Go 快用完', store: storeOf({ balances: [goReading([100, 92, 78])] }), wide: true },
-  { label: 'DeepSeek 模型 · 回退显示 Go', store: storeOf({ balances: [goReading([26, 10, 5])], route: { provider: 'deepseek', model: 'deepseek-v4-pro' } }), wide: true, open: true },
+  { label: 'DeepSeek 模型 · 回退显示 Go', store: storeOf({ balances: [goReading([10, 36, 20])], route: { provider: 'deepseek', model: 'deepseek-v4-pro' } }), wide: true, open: true },
   { label: 'Go 展开 · 另一家未配置', store: storeOf({
     balances: [goReading([41, 16, 8])],
     problems: [{ sourceId: 'deepseek', providerName: 'DeepSeek', code: 'not-configured', message: 'Add a DeepSeek API key in the plugin settings.' }],
