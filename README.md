@@ -24,7 +24,7 @@
 | **OpenCode Go** | `GET /zen/go/v1/usage` | 5 小时 / 本周 / 本月 三档**百分比** |
 | **DeepSeek** | `GET /user/balance` | 钱包**金额**（`balance_infos[]` 按币种） |
 | **MiniMax**（含国内 / 国际） | `GET /v1/api/openplatform/coding_plan/remains` | 5 小时 / 每周 两档**百分比**（订阅配额） |
-| **Kimi / Moonshot** | `GET /v1/users/me/balance` | 钱包**金额**（CNY / USD） |
+| **Kimi / Moonshot** | `GET /v1/users/me/balance` | 钱包**金额**（CNY） |
 | **OpenRouter** | `GET /api/v1/credits` | credits 剩余**金额**（USD，总额 − 已用） |
 
 新增一家的成本很低：一个 `BalanceSource`（怎么取数）+ 一个 `PetCharacter`（怎么画），见下面的扩展点。
@@ -41,6 +41,9 @@
    `OPENCODE_GO_API_KEY` / `OPENCODE_API_KEY`、`DEEPSEEK_API_KEY`、`MINIMAX_CN_API_KEY` / `MINIMAX_API_KEY`、
    `MOONSHOT_API_KEY` / `KIMI_CODING_KEY`、`OPENROUTER_API_KEY`；
 3. 进程环境变量。
+
+已保存的插件级 Key 不会回显，旁边有「清除已存 Key」：清除后就恢复复用 DSH 凭据 / 环境变量。
+插件设置里的 Key 只用于查余额，**不会修改 DSH 模型调用所用的凭据**；换模型 Key 要到 DSH 的 Models 页。
 
 所以只要你在 DSH 里配过某家的模型，挂件就直接复用那把 Key 开始显示余额，设置页一个字都不用填。
 OpenCode Go、MiniMax 这类订阅还要求 Key 本身属于对应套餐，否则端点会返回 403。
@@ -96,9 +99,9 @@ registerBalanceSource({
 
 ## 数据与隐私
 
-- 只向两个官方端点各发一个请求，带你的 Key。
-- 读数按「缓存秒数」缓存；挂件每分钟最多刷新一次，手动刷新才绕过缓存。
-- Key 留在 Host；浏览器只通过 `/api/starhub-fat-fish/*` 拿到余额数字。不写会话记录，不产生模型可见内容。
+- 只向对应厂家的官方余额端点各发一个请求，带你的 Key。
+- 读数按「缓存秒数」缓存；换 Key 或地址后按输入指纹自动失效。挂件每分钟最多刷新一次，手动刷新会立即重查；单个来源 15 秒超时。
+- Key 留在 Host，并按设置 secret 脱敏、不回显；浏览器只通过 `/api/starhub-fat-fish/*` 拿到余额数字。不写会话记录，不产生模型可见内容。
 
 ## 开发
 

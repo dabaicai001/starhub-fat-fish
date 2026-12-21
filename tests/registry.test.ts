@@ -88,3 +88,109 @@ test('registering the same id twice is a composition error', () => {
   registry.register(source('a', success))
   assert.throws(() => registry.register(source('a', success)), /already registered/u)
 })
+
+test('a changed input version never reuses a cached or in-flight reading', async () => {
+  const registry = new BalanceRegistry()
+  const gates: Array<() => void> = []
+  const calls: string[] = []
+  let current = 'key-old'
+  registry.register({
+    id: 'a',
+    providerName: 'a',
+    providers: ['a'],
+    ready: () => true,
+    async fetch(): Promise<SourceOutcome> {
+      const seen = current
+      calls.push(seen)
+      await new Promise<void>(resolve => { gates.push(resolve) })
+      return {
+        ok: true,
+        balance: { ...success.balance, note: seen } as Extract<SourceOutcome, { ok: true }>['balance'],
+      }
+    },
+  })
+
+  const first = registry.snapshot({ signal: new AbortController().signal, cacheMs: 60_000, version: 'key-old' })
+  current = 'key-new'
+  const second = registry.snapshot({ signal: new AbortController().signal, cacheMs: 60_000, version: 'key-new' })
+  assert.deepEqual(calls, ['key-old', 'key-new'])
+
+  gates[1]?.()
+  const fresh = await second
+  assert.equal(fresh.balances[0]?.note, 'key-new')
+  // The abandoned old-key fetch may settle later; it must not replace the new reading.
+  gates[0]?.()
+  const stale = await first
+  assert.equal(stale.problems[0]?.code, 'network')
+
+  const cached = await registry.snapshot({ signal: new AbortController().signal, cacheMs: 60_000, version: 'key-new' })
+  assert.equal(cached.balances[0]?.note, 'key-new')
+  assert.deepEqual(calls, ['key-old', 'key-new'])
+})
+
+test('force starts a fresh read instead of joining an in-flight request', async () => {
+  const registry = new BalanceRegistry()
+  const gates: Array<() => void> = []
+  let calls = 0
+  registry.register({
+    id: 'a',
+    providerName: 'a',
+    providers: ['a'],
+    ready: () => true,
+    async fetch(): Promise<SourceOutcome> {
+      const call = ++calls
+      await new Promise<void>(resolve => { gates.push(resolve) })
+      return {
+        ok: true,
+        balance: { ...success.balance, note: `call-${String(call)}` } as Extract<SourceOutcome, { ok: true }>['balance'],
+      }
+    },
+  })
+
+  const normal = registry.snapshot({ signal: new AbortController().signal, cacheMs: 60_000 })
+  const forced = registry.snapshot({ signal: new AbortController().signal, cacheMs: 60_000, force: true })
+  assert.equal(calls, 2)
+  gates[1]?.()
+  assert.equal((await forced).balances[0]?.note, 'call-2')
+  gates[0]?.()
+  await normal
+  const cached = await registry.snapshot({ signal: new AbortController().signal, cacheMs: 60_000 })
+  assert.equal(cached.balances[0]?.note, 'call-2')
+  assert.equal(calls, 2)
+})
+
+test('a stuck source times out and does not wedge the snapshot', async () => {
+  const registry = new BalanceRegistry()
+  registry.register({
+    id: 'stuck',
+    providerName: 'stuck',
+    providers: ['stuck'],
+    ready: () => true,
+    // Deliberately ignores its signal: the registry still has to settle.
+    fetch: () => new Promise<SourceOutcome>(() => {}),
+  })
+  const started = Date.now()
+  const snapshot = await registry.snapshot({
+    signal: new AbortController().signal,
+    cacheMs: 60_000,
+    timeoutMs: 20,
+  })
+  assert.equal(snapshot.problems[0]?.code, 'network')
+  assert.match(snapshot.problems[0]?.message ?? '', /timed out/u)
+  assert.ok(Date.now() - started < 1_000)
+})
+
+test('a disposed source cannot repopulate the cache for its successor', async () => {
+  const registry = new BalanceRegistry()
+  const dispose = registry.register(source('a', success))
+  const pending = registry.snapshot({ signal: new AbortController().signal, cacheMs: 60_000 })
+  // The source already returned success; dispose before the registry's .then runs.
+  dispose()
+  await pending
+
+  const successor = source('a', success)
+  registry.register(successor)
+  const snapshot = await registry.snapshot({ signal: new AbortController().signal, cacheMs: 60_000 })
+  assert.equal(successor.calls, 1)
+  assert.equal(snapshot.balances.length, 1)
+})

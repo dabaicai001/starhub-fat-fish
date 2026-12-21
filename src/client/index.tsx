@@ -47,6 +47,7 @@ export function apply(ctx: Context): void {
   const store = new FatFishStore(ctx)
   const form = ctx.configForms.get<FatFishConfig>(NAMESPACE)
   ctx.effect(() => () => { store.dispose() }, 'fat-fish: balance store')
+  ctx.effect(() => store.watchForm(form), 'fat-fish: follow settings edits')
   ctx.provide('fatFishPets', petRegistry)
 
   const language = (): string => ctx.locale.getSnapshot().active
@@ -67,6 +68,6 @@ export function apply(ctx: Context): void {
     order: 34,
     label: () => messages(language()).panel,
   }, (() => <SlotBoundary label={messages(language()).panel}>
-    <FatFishSettings form={form} locale={ctx.locale} />
+    <FatFishSettings form={form} locale={ctx.locale} store={store} />
   </SlotBoundary>) as never))
 }

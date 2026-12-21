@@ -32,13 +32,20 @@ export interface BalanceSource {
 
 interface CacheEntry {
   readonly at: number
+  /** Inputs the cached outcome was produced from, such as the current API keys. */
+  readonly version: string
   readonly outcome: SourceOutcome
 }
 
 interface InflightEntry {
   readonly controller: AbortController
   readonly promise: Promise<SourceOutcome>
+  /** Inputs the in-flight fetch started from; a changed version must not join it. */
+  readonly version: string
 }
+
+/** Default per-source fetch budget; a stuck upstream must not wedge every snapshot. */
+const DEFAULT_TIMEOUT_MS = 15_000
 
 /** Options of one snapshot read. */
 export interface SnapshotOptions {
@@ -48,6 +55,13 @@ export interface SnapshotOptions {
   readonly cacheMs: number
   /** Ignore cached readings and refetch every source. */
   readonly force?: boolean
+  /**
+   * Fingerprint of the inputs every source reads (API keys, base URLs, ...).
+   * A cached or in-flight reading from another version is never reused.
+   */
+  readonly version?: string
+  /** Maximum time one source fetch may take. Defaults to 15 seconds. */
+  readonly timeoutMs?: number
 }
 
 /**
@@ -68,11 +82,17 @@ export class BalanceRegistry {
   register(source: BalanceSource): () => void {
     if (this.sources.has(source.id)) throw new Error(`fat-fish: balance source "${source.id}" is already registered`)
     this.sources.set(source.id, source)
+    let disposed = false
     return () => {
+      if (disposed || this.sources.get(source.id) !== source) return
+      disposed = true
       this.sources.delete(source.id)
       this.cache.delete(source.id)
-      this.inflight.get(source.id)?.controller.abort()
-      this.inflight.delete(source.id)
+      const running = this.inflight.get(source.id)
+      if (running !== undefined) {
+        this.inflight.delete(source.id)
+        running.controller.abort()
+      }
     }
   }
 
@@ -89,6 +109,12 @@ export class BalanceRegistry {
   /** Drop every cached reading, for example after the configuration changed. */
   invalidate(): void {
     this.cache.clear()
+    // Clearing the cache alone is not enough: a request that started with the
+    // old key would otherwise satisfy the next (even forced) snapshot and cache
+    // its old-key outcome again. Abandon those waiters; their result is ignored.
+    const running = [...this.inflight.values()]
+    this.inflight.clear()
+    for (const entry of running) entry.controller.abort()
   }
 
   /**
@@ -98,7 +124,9 @@ export class BalanceRegistry {
    */
   async snapshot(options: SnapshotOptions): Promise<BalancesSnapshot> {
     const now = Date.now()
-    const outcomes = await Promise.all(this.list().map(source => this.read(source, options, now)))
+    const version = options.version ?? ''
+    const timeoutMs = Math.max(1, Math.floor(options.timeoutMs ?? DEFAULT_TIMEOUT_MS))
+    const outcomes = await Promise.all(this.list().map(source => this.read(source, options, now, version, timeoutMs)))
     const balances: ProviderBalance[] = []
     const problems: BalanceProblem[] = []
     for (const outcome of outcomes) {
@@ -108,22 +136,42 @@ export class BalanceRegistry {
     return { balances, problems, fetchedAt: now }
   }
 
-  private async read(source: BalanceSource, options: SnapshotOptions, now: number): Promise<SourceOutcome> {
+  private async read(
+    source: BalanceSource,
+    options: SnapshotOptions,
+    now: number,
+    version: string,
+    timeoutMs: number,
+  ): Promise<SourceOutcome> {
     const cached = this.cache.get(source.id)
-    if (!options.force && cached !== undefined && now - cached.at < options.cacheMs) return cached.outcome
+    if (!options.force && cached !== undefined && cached.version === version
+      && now - cached.at < options.cacheMs) return cached.outcome
 
     const running = this.inflight.get(source.id)
-    if (running !== undefined) return this.awaitRunning(running, options.signal)
+    if (running !== undefined) {
+      if (!options.force && running.version === version) return this.awaitRunning(running, options.signal)
+      // A forced refresh, or a new key/version, must never inherit the old
+      // request's answer. Abandon it and start a fresh fetch below.
+      if (this.inflight.get(source.id) === running) this.inflight.delete(source.id)
+      running.controller.abort()
+    }
 
     const controller = new AbortController()
-    const promise = this.run(source, controller.signal).then((outcome) => {
-      this.cache.set(source.id, { at: Date.now(), outcome })
+    let entry: InflightEntry
+    const promise = this.run(source, controller.signal, timeoutMs).then((outcome) => {
+      // Only the still-current run may publish. An abandoned, disposed or
+      // replaced request must not repopulate a cache for a source id that may
+      // already belong to a new registration.
+      if (this.inflight.get(source.id) === entry && !controller.signal.aborted) {
+        this.cache.set(source.id, { at: Date.now(), version, outcome })
+      }
       return outcome
     }).finally(() => {
-      if (this.inflight.get(source.id)?.controller === controller) this.inflight.delete(source.id)
+      if (this.inflight.get(source.id) === entry) this.inflight.delete(source.id)
     })
-    this.inflight.set(source.id, { controller, promise })
-    return this.awaitRunning({ controller, promise }, options.signal)
+    entry = { controller, promise, version }
+    this.inflight.set(source.id, entry)
+    return this.awaitRunning(entry, options.signal)
   }
 
   /** Share one in-flight request, but let each caller cancel its own wait. */
@@ -142,10 +190,46 @@ export class BalanceRegistry {
     })
   }
 
-  private async run(source: BalanceSource, signal: AbortSignal): Promise<SourceOutcome> {
+  private async run(source: BalanceSource, signal: AbortSignal, timeoutMs: number): Promise<SourceOutcome> {
+    const timeout = AbortSignal.timeout(timeoutMs)
+    const bounded = AbortSignal.any([signal, timeout])
+    let finished: (() => void) | undefined
+    const aborted = new Promise<SourceOutcome>((resolve) => {
+      const settle = (): void => {
+        resolve({
+          ok: false,
+          problem: {
+            sourceId: source.id,
+            providerName: source.providerName,
+            code: 'network',
+            message: timeout.aborted && !signal.aborted
+              ? `The balance request timed out after ${Math.ceil(timeoutMs / 1000)} seconds.`
+              : 'The balance request was cancelled.',
+          },
+        })
+      }
+      if (bounded.aborted) settle()
+      else {
+        bounded.addEventListener('abort', settle, { once: true })
+        finished = () => bounded.removeEventListener('abort', settle)
+      }
+    })
     try {
-      return await source.fetch(signal)
+      // Race a cooperatively aborted fetch and a source that never settles:
+      // one stuck provider must not hold every other balance hostage.
+      return await Promise.race([source.fetch(bounded), aborted])
     } catch (error: unknown) {
+      if (timeout.aborted && !signal.aborted) {
+        return {
+          ok: false,
+          problem: {
+            sourceId: source.id,
+            providerName: source.providerName,
+            code: 'network',
+            message: `The balance request timed out after ${Math.ceil(timeoutMs / 1000)} seconds.`,
+          },
+        }
+      }
       return {
         ok: false,
         problem: {
@@ -155,6 +239,8 @@ export class BalanceRegistry {
           message: error instanceof Error ? error.message : String(error),
         },
       }
+    } finally {
+      finished?.()
     }
   }
 }

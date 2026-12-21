@@ -51,7 +51,8 @@ export function parseUsage(payload: unknown): ParsedUsage {
     if (typeof percent !== 'number' || !Number.isFinite(percent)) continue
     const usedPercent = Math.min(100, Math.max(0, Math.round(percent)))
     const status = record.status === 'ok' ? 'ok' : 'limited'
-    const resetsAt = typeof record.resetsAt === 'string' && record.resetsAt !== '' ? record.resetsAt : undefined
+    const resetMs = typeof record.resetsAt === 'string' && record.resetsAt !== '' ? Date.parse(record.resetsAt) : Number.NaN
+    const resetsAt = Number.isFinite(resetMs) ? new Date(resetMs).toISOString() : undefined
     meters.push({ kind: 'percent', id: window, usedPercent, status, ...resetsAt === undefined ? {} : { resetsAt } })
   }
   if (meters.length === 0) return { ok: false, code: 'invalid-response', message: 'The usage response carries no quota window.' }

@@ -43,3 +43,10 @@ test('rejects a payload with no usable window', () => {
   const parsed = parseUsage({ usage: { rolling: { status: 'ok' } } })
   assert.equal(parsed.ok, false)
 })
+
+test('drops an unparseable reset timestamp instead of rendering NaN', () => {
+  const parsed = parseUsage({ usage: { rolling: { status: 'ok', percent: 20, resetsAt: 'not-a-date' } } })
+  assert.equal(parsed.ok, true)
+  if (!parsed.ok) return
+  assert.equal(parsed.meters[0]?.resetsAt, undefined)
+})

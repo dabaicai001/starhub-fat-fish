@@ -9,6 +9,7 @@
  * @module @starhub/dsh-fat-fish
  */
 
+import { createHash } from 'node:crypto'
 import type { Context, Volatile } from '@deepseek-ai/cordis'
 import schema from '@deepseek-ai/schemastery'
 import { credentialRef } from '@deepseek-ai/dsh-credentials'
@@ -72,13 +73,13 @@ export interface ConfigValues {
 
 /** Configuration schema shown by the Settings page and validated on activation. */
 export const Config = schema.object({
-  apiKey: schema.string().default('').volatile(),
+  apiKey: schema.string().default('').volatile().role('secret'),
   baseUrl: schema.string().default('https://opencode.ai').volatile(),
-  deepseekApiKey: schema.string().default('').volatile(),
+  deepseekApiKey: schema.string().default('').volatile().role('secret'),
   deepseekBaseUrl: schema.string().default('https://api.deepseek.com').volatile(),
-  minimaxApiKey: schema.string().default('').volatile(),
-  moonshotApiKey: schema.string().default('').volatile(),
-  openrouterApiKey: schema.string().default('').volatile(),
+  minimaxApiKey: schema.string().default('').volatile().role('secret'),
+  moonshotApiKey: schema.string().default('').volatile().role('secret'),
+  openrouterApiKey: schema.string().default('').volatile().role('secret'),
   cacheSeconds: schema.number().default(120).volatile(),
 })
 
@@ -213,6 +214,21 @@ export function apply(ctx: Context, config: ConfigValues): void {
     return shared() !== '' ? 'dsh' : 'none'
   }
 
+  /**
+   * Fingerprint of everything the registered sources read while fetching.
+   * The balance registry keys its cache and in-flight requests by this value,
+   * so a key or address edit can never reuse an outcome from the old inputs.
+   */
+  const sourceVersion = (): string => createHash('sha256').update(JSON.stringify([
+    keyOf(config.apiKey, () => sharedKeys.opencode),
+    String(config.baseUrl.get()),
+    keyOf(config.deepseekApiKey, () => sharedKeys.deepseek),
+    String(config.deepseekBaseUrl.get()),
+    keyOf(config.minimaxApiKey, () => sharedKeys.minimax),
+    keyOf(config.moonshotApiKey, () => sharedKeys.moonshot),
+    keyOf(config.openrouterApiKey, () => sharedKeys.openrouter),
+  ])).digest('hex')
+
   const sources: BalanceSource[] = [
     createOpencodeGoSource({
       apiKey: () => keyOf(config.apiKey, () => sharedKeys.opencode),
@@ -287,7 +303,12 @@ export function apply(ctx: Context, config: ConfigValues): void {
         // before the credential store was ready still recovers on first use.
         await ensureSharedKeys(force || operation === 'sources')
         if (operation === 'sources') return respond({ ok: true, value: sourcesSnapshot() } satisfies RpcResult<SourcesSnapshot>)
-        const snapshot = await registry.snapshot({ signal: request.signal, cacheMs: cacheMs(), force })
+        const snapshot = await registry.snapshot({
+          signal: request.signal,
+          cacheMs: cacheMs(),
+          force,
+          version: sourceVersion(),
+        })
         return respond({ ok: true, value: snapshot } satisfies RpcResult<BalancesSnapshot>)
       } catch (error: unknown) {
         if (request.signal.aborted) {

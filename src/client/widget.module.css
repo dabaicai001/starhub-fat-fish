@@ -355,6 +355,18 @@
   font-weight: 600;
 }
 
+.fieldHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fieldHead .ghost {
+  padding: 1px 7px;
+  font-size: 9.5px;
+}
+
 .field input {
   font: inherit;
   font-size: 11px;

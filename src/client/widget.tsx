@@ -175,7 +175,8 @@ function MeterRow({ meter, copy, now, language, accent }: {
     </div>
   }
   const remaining = remainingOf(meter)
-  const reset = meter.resetsAt === undefined ? '' : formatDuration(Date.parse(meter.resetsAt) - now, language)
+  const resetAt = meter.resetsAt === undefined ? Number.NaN : Date.parse(meter.resetsAt)
+  const reset = Number.isFinite(resetAt) ? formatDuration(resetAt - now, language) : ''
   return <div className={style.row}>
     <span className={style.rowLabel}>{copy.meters[meter.id] ?? meter.id}</span>
     <span className={style.rowBar}>
@@ -303,9 +304,13 @@ export function SidebarWidget({ wide, store, locale, form }: WidgetProps): JSX.E
         : copy.widget.wrongModel
   // Only the visible source's real failures belong here: an unconfigured
   // provider is a normal state, and another provider's failure is not this row's.
+  // When the current provider failed but a fallback reading is shown, keep the
+  // current provider's problem: it is the reason the fallback is on screen.
   const problems = state.problems.filter(problem =>
     problem.code !== 'not-configured'
-    && (shown === undefined || problem.sourceId === shown.sourceId))
+    && (source !== undefined
+      ? problem.sourceId === source.id
+      : shown === undefined || problem.sourceId === shown.sourceId))
   const variables = {
     '--fish-accent': accent,
     '--fish-accent-soft': pet.accentSoft,
@@ -371,16 +376,24 @@ export function SidebarWidget({ wide, store, locale, form }: WidgetProps): JSX.E
   </div>
 }
 
+/** Subscribe to a possibly absent settings form without changing hook order. */
+function useFormSnapshot(form: ConfigForm<FatFishConfig> | undefined) {
+  return useSyncExternalStore(
+    listener => form === undefined ? () => {} : form.subscribe(listener),
+    () => form?.getSnapshot(),
+  )
+}
+
 /** Settings page body: the full form plus the character portrait. */
-export function FatFishSettings({ form, locale }: {
+export function FatFishSettings({ form, locale, store }: {
   form: ConfigForm<FatFishConfig> | undefined
   locale: LocaleFace
+  store: FatFishStore
 }): JSX.Element {
   const language = useLanguage(locale)
   const copy = messages(language).settings
-  const snapshot = form === undefined
-    ? undefined
-    : useSyncExternalStore(listener => form.subscribe(listener), () => form.getSnapshot())
+  const snapshot = useFormSnapshot(form)
+  const balanceState: BalanceState = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const saved = snapshot?.status === 'ready' ? snapshot.value : undefined
   const [apiKey, setApiKey] = useState('')
   const [deepseekApiKey, setDeepseekApiKey] = useState('')
@@ -441,6 +454,37 @@ export function FatFishSettings({ form, locale }: {
     }
   }
 
+  type KeyField = 'apiKey' | 'deepseekApiKey' | 'minimaxApiKey' | 'moonshotApiKey' | 'openrouterApiKey'
+
+  async function clearKey(field: KeyField, reset: () => void): Promise<void> {
+    if (form === undefined || snapshot?.status !== 'ready') return
+    setError('')
+    setNotice('')
+    setSaving(true)
+    try {
+      const accepted = await form.mutate([{ op: 'unset', path: [field] }], snapshot.revision)
+      if (!accepted) {
+        setError(copy.conflict)
+        return
+      }
+      reset()
+      setNotice(copy.cleared)
+    } catch {
+      setError(copy.failed)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const keySourceOf = (sourceId: string): 'config' | 'dsh' | 'none' | undefined =>
+    balanceState.sources?.sources.find(source => source.id === sourceId)?.keySource
+  const keyPlaceholder = (sourceId: string): string => {
+    const origin = keySourceOf(sourceId)
+    if (origin === 'config') return copy.keySavedPlaceholder
+    if (origin === 'dsh') return copy.keyFromDshPlaceholder
+    return 'sk-…'
+  }
+
   const disabled = saving || snapshot?.writable !== true
 
   return <div className={style.settings}>
@@ -457,53 +501,83 @@ export function FatFishSettings({ form, locale }: {
         event.preventDefault()
         void save()
       }}>
-        <label className={style.field}>
-          <span>{copy.apiKey}</span>
-          <input type="password" autoComplete="off" spellCheck={false} value={apiKey} disabled={disabled}
-            placeholder={saved?.apiKey === '' || saved?.apiKey === undefined ? 'sk-…' : '•••••••• (已保存，留空保持不变)'}
+        <div className={style.field}>
+          <div className={style.fieldHead}>
+            <label htmlFor="fat-fish-opencode-key">{copy.apiKey}</label>
+            {keySourceOf('opencode-go') === 'config' && <button type="button" className={style.ghost}
+              disabled={disabled} onClick={() => { void clearKey('apiKey', () => setApiKey('')) }}>
+              {copy.clearKey}
+            </button>}
+          </div>
+          <input id="fat-fish-opencode-key" type="password" autoComplete="off" spellCheck={false}
+            value={apiKey} disabled={disabled} placeholder={keyPlaceholder('opencode-go')}
             onChange={event => setApiKey(event.currentTarget.value)} />
           <small>{copy.apiKeyHint}</small>
-        </label>
+        </div>
         <label className={style.field}>
           <span>{copy.baseUrl}</span>
           <input value={baseUrl} disabled={disabled} spellCheck={false}
             onChange={event => setBaseUrl(event.currentTarget.value)} />
           <small>{copy.baseUrlHint}</small>
         </label>
-        <label className={style.field}>
-          <span>{copy.deepseekApiKey}</span>
-          <input type="password" autoComplete="off" spellCheck={false} value={deepseekApiKey} disabled={disabled}
-            placeholder={saved?.deepseekApiKey === '' || saved?.deepseekApiKey === undefined ? 'sk-…' : '•••••••• (已保存，留空保持不变)'}
+        <div className={style.field}>
+          <div className={style.fieldHead}>
+            <label htmlFor="fat-fish-deepseek-key">{copy.deepseekApiKey}</label>
+            {keySourceOf('deepseek') === 'config' && <button type="button" className={style.ghost}
+              disabled={disabled} onClick={() => { void clearKey('deepseekApiKey', () => setDeepseekApiKey('')) }}>
+              {copy.clearKey}
+            </button>}
+          </div>
+          <input id="fat-fish-deepseek-key" type="password" autoComplete="off" spellCheck={false}
+            value={deepseekApiKey} disabled={disabled} placeholder={keyPlaceholder('deepseek')}
             onChange={event => setDeepseekApiKey(event.currentTarget.value)} />
           <small>{copy.deepseekApiKeyHint}</small>
-        </label>
+        </div>
         <label className={style.field}>
           <span>{copy.deepseekBaseUrl}</span>
           <input value={deepseekBaseUrl} disabled={disabled} spellCheck={false}
             onChange={event => setDeepseekBaseUrl(event.currentTarget.value)} />
           <small>{copy.deepseekBaseUrlHint}</small>
         </label>
-        <label className={style.field}>
-          <span>{copy.minimaxApiKey}</span>
-          <input type="password" autoComplete="off" spellCheck={false} value={minimaxApiKey} disabled={disabled}
-            placeholder={saved?.minimaxApiKey === '' || saved?.minimaxApiKey === undefined ? 'sk-…' : '•••••••• (已保存，留空保持不变)'}
+        <div className={style.field}>
+          <div className={style.fieldHead}>
+            <label htmlFor="fat-fish-minimax-key">{copy.minimaxApiKey}</label>
+            {keySourceOf('minimax') === 'config' && <button type="button" className={style.ghost}
+              disabled={disabled} onClick={() => { void clearKey('minimaxApiKey', () => setMinimaxApiKey('')) }}>
+              {copy.clearKey}
+            </button>}
+          </div>
+          <input id="fat-fish-minimax-key" type="password" autoComplete="off" spellCheck={false}
+            value={minimaxApiKey} disabled={disabled} placeholder={keyPlaceholder('minimax')}
             onChange={event => setMinimaxApiKey(event.currentTarget.value)} />
           <small>{copy.minimaxApiKeyHint}</small>
-        </label>
-        <label className={style.field}>
-          <span>{copy.moonshotApiKey}</span>
-          <input type="password" autoComplete="off" spellCheck={false} value={moonshotApiKey} disabled={disabled}
-            placeholder={saved?.moonshotApiKey === '' || saved?.moonshotApiKey === undefined ? 'sk-…' : '•••••••• (已保存，留空保持不变)'}
+        </div>
+        <div className={style.field}>
+          <div className={style.fieldHead}>
+            <label htmlFor="fat-fish-moonshot-key">{copy.moonshotApiKey}</label>
+            {keySourceOf('moonshot') === 'config' && <button type="button" className={style.ghost}
+              disabled={disabled} onClick={() => { void clearKey('moonshotApiKey', () => setMoonshotApiKey('')) }}>
+              {copy.clearKey}
+            </button>}
+          </div>
+          <input id="fat-fish-moonshot-key" type="password" autoComplete="off" spellCheck={false}
+            value={moonshotApiKey} disabled={disabled} placeholder={keyPlaceholder('moonshot')}
             onChange={event => setMoonshotApiKey(event.currentTarget.value)} />
           <small>{copy.moonshotApiKeyHint}</small>
-        </label>
-        <label className={style.field}>
-          <span>{copy.openrouterApiKey}</span>
-          <input type="password" autoComplete="off" spellCheck={false} value={openrouterApiKey} disabled={disabled}
-            placeholder={saved?.openrouterApiKey === '' || saved?.openrouterApiKey === undefined ? 'sk-…' : '•••••••• (已保存，留空保持不变)'}
+        </div>
+        <div className={style.field}>
+          <div className={style.fieldHead}>
+            <label htmlFor="fat-fish-openrouter-key">{copy.openrouterApiKey}</label>
+            {keySourceOf('openrouter') === 'config' && <button type="button" className={style.ghost}
+              disabled={disabled} onClick={() => { void clearKey('openrouterApiKey', () => setOpenrouterApiKey('')) }}>
+              {copy.clearKey}
+            </button>}
+          </div>
+          <input id="fat-fish-openrouter-key" type="password" autoComplete="off" spellCheck={false}
+            value={openrouterApiKey} disabled={disabled} placeholder={keyPlaceholder('openrouter')}
             onChange={event => setOpenrouterApiKey(event.currentTarget.value)} />
           <small>{copy.openrouterApiKeyHint}</small>
-        </label>
+        </div>
         <label className={style.field}>
           <span>{copy.cacheSeconds}</span>
           <input inputMode="numeric" value={cacheSeconds} disabled={disabled}

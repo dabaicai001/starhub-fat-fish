@@ -30,6 +30,12 @@ export interface BalanceState {
   route: ModelRoute | undefined
 }
 
+/** Minimal slice of a settings ConfigForm the store follows for live key edits. */
+export interface WatchableForm {
+  getSnapshot(): { status: 'loading' | 'ready' | 'unavailable'; revision: number | undefined }
+  subscribe(listener: () => void): () => void
+}
+
 const INITIAL: BalanceState = {
   phase: 'idle',
   balances: [],
@@ -91,6 +97,7 @@ export class FatFishStore {
   private state: BalanceState = INITIAL
   private listOff: (() => void) | undefined
   private projectionOff: (() => void) | undefined
+  private formOff: (() => void) | undefined
   private sessionId: unknown
   private binding: unknown
   private request: AbortController | undefined
@@ -129,8 +136,40 @@ export class FatFishStore {
     this.disposed = true
     this.listOff?.()
     this.projectionOff?.()
+    this.formOff?.()
+    this.formOff = undefined
     this.request?.abort()
     this.listeners.clear()
+  }
+
+  /**
+   * Refetch immediately when the accepted settings revision changes, including
+   * an API-key edit from either the widget form or the Settings page. The Host
+   * also tags its cache by the key inputs, so this is responsiveness, not the
+   * correctness boundary.
+   * @param form - the plugin's shared settings ConfigForm.
+   * @returns disposer that stops following the form.
+   */
+  watchForm(form: WatchableForm): () => void {
+    let primed = form.getSnapshot().status === 'ready'
+    let revision = primed ? form.getSnapshot().revision : undefined
+    const off = form.subscribe(() => {
+      const snapshot = form.getSnapshot()
+      if (snapshot.status !== 'ready') return
+      if (!primed) {
+        primed = true
+        revision = snapshot.revision
+        return
+      }
+      if (snapshot.revision === revision) return
+      revision = snapshot.revision
+      void this.refresh(true)
+    })
+    this.formOff = off
+    return () => {
+      off()
+      if (this.formOff === off) this.formOff = undefined
+    }
   }
 
   /**
